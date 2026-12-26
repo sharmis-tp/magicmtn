@@ -15,6 +15,7 @@ macro_rules! examples {
     };
 }
 
+mod admin;
 mod agents;
 mod authentication;
 mod completions;
@@ -119,6 +120,9 @@ fn cloud_is_default_and_server_selection_is_explicit() {
 
 #[derive(Subcommand)]
 enum Commands {
+    /// Manage users and inspect the signed-in workspace's access policies
+    #[command(subcommand, display_order = 10)]
+    Admin(admin::Command),
     /// Run a local or shared MagicMtn server on this host
     #[command(display_order = 8)]
     Server {
@@ -1090,6 +1094,7 @@ async fn run(mut cli: Cli) -> Result<()> {
             }
             return Ok(());
         }
+        Commands::Admin(command) => return admin::run(&api, command).await,
         Commands::Pi { command } => return pi::run(&api, command).await,
         Commands::OpenCode { command } => return opencode::run(&api, command).await,
         Commands::Mcp { command } => return mcp::run(&api, command).await,

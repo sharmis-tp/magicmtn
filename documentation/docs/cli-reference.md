@@ -7,6 +7,7 @@ Use `magic` with MagicMtn Cloud, a local server or a [shared workspace](open-sou
 ## Commands
 
 - [login](cli-reference/login.md)
+- [admin](cli-reference/admin.md)
 - [Pi](cli-reference/pi.md)
 - [computer](cli-reference/computer.md)
 - [server](cli-reference/server.md)

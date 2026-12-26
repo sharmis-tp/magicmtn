@@ -347,6 +347,11 @@ pub(crate) async fn whoami(api: &Api) -> Result<String> {
     let user = api.request(Method::GET, "auth/me", None).await?;
     let email = required_string(&user, "email")?;
     let mut output = format!("Email: {email}");
+    if api.deployment == Deployment::SelfHosted {
+        if let Some(role @ ("admin" | "member" | "viewer")) = user["role"].as_str() {
+            output.push_str(&format!("\nRole: {role}"));
+        }
+    }
     if let Some(organization) = account_organization(api).await? {
         output.push_str(&format!(
             "\nOrganization: {}",

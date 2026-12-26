@@ -2,6 +2,15 @@
 
 User-visible changes grouped by CLI release, newest first. Dates are publication dates in UTC.
 
+## [2.2.0](https://github.com/useMagicMtn/magicmtn/releases/tag/v2.2.0) - 2026-12-27
+
+- Run `magic whoami` to see your role in an Enterprise workspace.
+- Use `magic admin users list` and `magic admin policies list` to review workspace accounts and access policies. Add `--format json` for scripts.
+- Invite a teammate with `magic admin users invite EMAIL --role member` in a workspace that uses local accounts. Invitations default to the viewer role.
+- Create a private computer on a local or self-hosted server with `magic computer new --private`. Only your workspace account can access it through MagicMtn.
+- Open Codex or Claude Code on a private computer with `magic computer ssh ID --agent codex` or `magic computer ssh ID --agent claude`.
+- Resume a Pi session after its process exits. MagicMtn restarts the process before reconnecting.
+
 ## [2.1.0](https://github.com/useMagicMtn/magicmtn/releases/tag/v2.1.0) - 2026-12-26
 
 - Choose Cloud or Enterprise in `magic login`. For Enterprise, enter your work email or domain to find your workspace through DNS, then confirm the HTTPS address before signing in.

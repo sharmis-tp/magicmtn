@@ -217,13 +217,17 @@ async fn images(State(database): State<Database>) -> Result<Html<String>, Status
     html(catalog)
 }
 
-async fn computers(State(database): State<Database>) -> Result<Html<String>, StatusCode> {
+async fn computers(
+    State(database): State<Database>,
+    member: Option<axum::Extension<magicmtn_engine::sandboxes::WorkspaceMember>>,
+) -> Result<Html<String>, StatusCode> {
     let records = database
         .records(None)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let computers = records
         .into_iter()
+        .filter(|record| magicmtn_engine::sandboxes::visible_to(record, member.as_deref()))
         .map(serde_json::from_value)
         .collect::<Result<_, _>>()
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;

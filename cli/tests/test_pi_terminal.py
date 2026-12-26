@@ -32,7 +32,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         self.server.paths.append(self.path)
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        if self.path.endswith("/terminal"):
+        if not self.path.endswith("/poll") and self.path != "/gateway":
             response = {"client_id": "a748c687-ddb5-44d2-a0b8-330a67aff13a", "cursor": 0}
             if self.server.scenario:
                 response["poll_url"] = f"http://127.0.0.1:{self.server.server_port}/gateway"
@@ -71,6 +71,14 @@ class TerminalTest(unittest.TestCase):
     def test_computer_ssh_input_resize_detach_and_restore(self):
         self.run_terminal(["computer", "ssh", "2240676a"], "/v1/sandboxes/2240676a")
 
+    def test_self_hosted_private_terminals(self):
+        for program in ("codex", "claude", "shell"):
+            args = ["computer", "ssh", "2240676a"]
+            if program != "shell":
+                args.extend(["--agent", program])
+            with self.subTest(program=program):
+                self.run_terminal(args, f"/v1/sandboxes/2240676a/terminals/{program}", standalone=True)
+
     def test_gateway_retries_and_remote_exits_restore_terminal_settings(self):
         for scenario, message in [
             ("retry", b"no longer buffered"),
@@ -83,7 +91,7 @@ class TerminalTest(unittest.TestCase):
             with self.subTest(scenario=scenario):
                 self.run_terminal(["computer", "ssh", "2240676a"], "/v1/sandboxes/2240676a", scenario, message)
 
-    def run_terminal(self, command, expected_path, scenario=None, message=None):
+    def run_terminal(self, command, expected_path, scenario=None, message=None, standalone=False):
         binary = str(pathlib.Path(os.environ["MAGICMTN_TEST_MAGIC"]).resolve())
         with tempfile.TemporaryDirectory() as root:
             server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -97,7 +105,7 @@ class TerminalTest(unittest.TestCase):
             credentials = pathlib.Path(root) / ".config/magicmtn/cli"
             credentials.mkdir(parents=True)
             path = credentials / (hashlib.sha256(origin.encode()).hexdigest() + ".json")
-            path.write_text(json.dumps({"server": origin, "token": "test-cli-session"}))
+            path.write_text(json.dumps({"server": origin, "token": "test-cli-session", "standalone": standalone}))
             master, slave = pty.openpty()
             previous = termios.tcgetattr(slave)
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
@@ -131,10 +139,11 @@ class TerminalTest(unittest.TestCase):
                         self.assertEqual(server.frames[0], server.frames[1])
                     return
                 self.assertEqual(process.wait(timeout=2), 0, output.decode(errors="replace"))
-                self.assertEqual(set(server.paths), {expected_path + "/terminal", expected_path + "/terminal/poll"})
+                route = expected_path if standalone else expected_path + "/terminal"
+                self.assertEqual(set(server.paths), {route, route + "/poll"})
                 self.assertTrue(sent and detached)
                 self.assertIn(b"leave the computer running", output)
-                if command[:2] == ["computer", "ssh"]:
+                if command[:2] == ["computer", "ssh"] and not standalone:
                     self.assertIn(b"Connecting to computer 2240676a", output)
                 self.assertTrue(any(f["cols"] == 100 and f["rows"] == 32 for f in server.frames))
                 self.assertNotIn(b"\x1b[93;5u", server.received)

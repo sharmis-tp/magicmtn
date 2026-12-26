@@ -103,6 +103,24 @@ class WorkspaceCommandsTest(unittest.TestCase):
         connection.chmod(0o600)
         return connection
 
+    def test_private_computers_use_standalone_placement_only(self):
+        path = "/v1/sandboxes/private"
+        self.server.responses[path] = {"id": self.workspace}
+        self.assertIn("self-hosted", self.command("computer", "new", "--private", success=False))
+        self.assertIn("self-hosted", self.command("computer", "ssh", self.workspace, "--agent", "codex", success=False))
+        self.assertEqual(self.server.calls, [])
+        self.local_connection()
+        session = self.home / ".config/magicmtn/cli" / (hashlib.sha256(self.origin.encode()).hexdigest() + ".json")
+        session.write_text(json.dumps({"server": self.origin, "token": "fixture-session", "standalone": True}))
+        for local in (True, False):
+            self.assertEqual(self.command("computer", "new", "--private", "--restricted", local=local).strip(), self.workspace)
+            method, route, body = self.server.calls.pop()
+            self.assertEqual((method, route), ("POST", path))
+            self.assertEqual(body["network"], {"internet": "restricted", "packages": []})
+            self.assertNotIn("model_id", body)
+            self.assertNotIn("owner", body)
+            self.assertEqual(self.server.calls, [])
+
     def test_workspace_actions_and_inference_payloads(self):
         for client in ("pi", "opencode"):
             path = f"/v1/{client}/workspaces"

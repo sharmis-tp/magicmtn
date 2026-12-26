@@ -32,7 +32,7 @@ The template supports up to ten repositories and an optional description of up t
 
 Open **Computers** to see your sandboxes, their status, creation time, image, and notes. Use this view to check which computers belong to your installation.
 
-Use the [computer commands](./cli-reference/computer.md) to create computers, run commands and terminate them. For a shared workspace, use a member or administrator account and run interactive SSH commands on the host. Refresh the page to see the latest state.
+Use the [computer commands](./cli-reference/computer.md) to create computers, run commands and terminate them. In a shared workspace, members and administrators can open a terminal on their own [private computers](./cli-reference/computer.md#private-computers) from a workstation. Refresh the page to see the latest state.
 
 ## Images
 

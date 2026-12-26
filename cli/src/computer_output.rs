@@ -39,6 +39,12 @@ pub(super) fn server_error(message: &str) -> &str {
 // Server records can include the connection manifest, its pin, and native resource IDs.
 // Keep these out of computer output, including JSON.
 fn omit_provider_details(record: &mut Value) {
+    if record["metadata"]["_magicmtn_workspace"]["kind"] == "private" {
+        record["private"] = Value::Bool(true);
+        if let Some(metadata) = record["metadata"].as_object_mut() {
+            metadata.remove("_magicmtn_workspace");
+        }
+    }
     let metadata = &record["metadata"];
     let name = [
         &metadata["_magicmtn_connection"]["pin"]["name"],
@@ -184,7 +190,11 @@ fn print_terminal_list<'a>(items: impl Iterator<Item = &'a Value>, id_width: usi
         let id = text(item, "id");
         rows.push([
             id.get(..id_width).unwrap_or(id).to_owned(),
-            text(item, "status").to_owned(),
+            if item["private"] == true {
+                format!("{} (private)", text(item, "status"))
+            } else {
+                text(item, "status").to_owned()
+            },
             table_cell(text(item, "notes"), 24),
             table_cell(image_name(item), 24),
             age(item, now_ms).unwrap_or_else(|| "-".to_owned()),
@@ -226,6 +236,14 @@ fn print_terminal_details(record: &Value) {
     let fields = [
         ("ID", text(record, "id")),
         ("Status", text(record, "status")),
+        (
+            "Access",
+            if record["private"] == true {
+                "private"
+            } else {
+                ""
+            },
+        ),
         ("Notes", text(record, "notes")),
         ("Image", image_name(record)),
         ("Age", age.as_deref().unwrap_or_default()),
@@ -271,6 +289,14 @@ fn print_piped_details(record: &Value) {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn private_computers_show_access_without_the_owner_id() {
+        let mut record =
+            json!({"metadata":{"_magicmtn_workspace":{"kind":"private","owner":"user"}}});
+        omit_provider_details(&mut record);
+        assert_eq!(record, json!({"metadata":{}, "private":true}));
+    }
 
     #[test]
     fn computer_errors_preserve_unrecognized_server_details() {

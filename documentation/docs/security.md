@@ -62,7 +62,7 @@ Protect the local operating-system account and its configuration directory. A pr
 
 A [self-hosted workspace](./open-source/self-hosting/index.md) uses HTTPS and individual accounts. Sign in with a local password, a registered passkey or your organization’s identity provider. Approving the CLI creates a separate session. Administrators can [revoke access](./open-source/self-hosting/users-and-permissions.md#manage-access) for one account.
 
-Workspace members can run commands on each other’s computers. Review the [workspace security boundaries](./open-source/security.md#shared-workspaces) before granting access.
+Workspace members can run commands on each other’s shared computers. Use a [private computer](./cli-reference/computer.md#private-computers) for a personal subscription. Review the [workspace security boundaries](./open-source/security.md#shared-workspaces) before granting access.
 
 ## Local provider credentials
 

@@ -9,7 +9,7 @@ use axum::{
     routing::{get, post, put},
     Json, Router,
 };
-use magicmtn_engine::{provider_connections::Binding, provider_credentials, sandboxes};
+use magicmtn_engine::{provider_connections::Binding, provider_credentials};
 use magicmtn_provider_framework::host::{PreparedCredential, ProcessEnvironment, Registry};
 use serde::Deserialize;
 use serde_json::json;
@@ -229,7 +229,7 @@ pub(crate) async fn serve(
         store: Store::Postgres(pool.clone()),
         registry: registry.clone(),
     };
-    let api = sandboxes::router(
+    let api = crate::computers::router(
         state,
         Arc::new(WorkspacePolicy(
             LocalPolicy {

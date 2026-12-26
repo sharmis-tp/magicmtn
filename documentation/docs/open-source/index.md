@@ -34,4 +34,4 @@ Run CLI commands on the host through SSH. Keep the server running for sandbox in
 
 ## Connect a coding agent
 
-Use the [Codex](../coding-agents/codex.md) or [Claude Code](../coding-agents/claude-code.md) guide to work inside a local sandbox. Install the [Pi extension](../cli-reference/server.md#pi-on-your-computer) to let Pi use your installation's sandbox tools with your own inference credentials.
+Use the [Codex](../coding-agents/codex.md) or [Claude Code](../coding-agents/claude-code.md) guide to sign in with your subscription on a private computer, locally or in a shared workspace. Install the [Pi extension](../cli-reference/server.md#pi-on-your-computer) to let Pi use your installation's sandbox tools with your own inference credentials.

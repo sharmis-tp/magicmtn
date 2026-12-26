@@ -4,7 +4,7 @@ title: computer
 
 Create, inspect, and connect to MagicMtn computers. Use a full computer ID or a unique prefix.
 
-Commands use Cloud by default. For a [local server](server.md), add `--local`; local mode supports `new`, `exec`, `list`, `show`, and `terminate`.
+Commands use your selected server. [Start a local server](server.md#start) or [sign in to a workspace](login.md) to choose where to run them.
 
 ## new
 
@@ -45,6 +45,7 @@ magic computer new --image <IMAGE> \
 
 | Flag                              | Required | Description                                                                                                                    |
 | --------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `--private`                       | No       | Reserve a local or self-hosted computer for your own workspace account.                                                        |
 | `--image <IMAGE>`                 | No       | Custom image available to the selected provider. Omit to use Canonical locally or managed creation in Cloud.                   |
 | `--model <MODEL>`                 | No       | Model UUID for managed creation. Defaults to your saved Pi preference. Cannot be combined with `--image` or `--pi-connection`. |
 | `--pi-connection <PI_CONNECTION>` | No       | Connected Pi inference profile UUID for managed creation. Cannot be combined with `--image` or `--model`.                      |
@@ -60,9 +61,20 @@ Local creation uses MagicMtn Canonical by default:
 magic --local computer new
 ```
 
-Canonical includes Python, Node.js, Pi, Codex, Git, Jujutsu, and GitHub CLI. Its exact digest is saved with the computer and retained across restarts. To use a custom image, add `--image alpine:3.24.1`.
+Canonical includes Python, Node.js, Pi, Codex, Claude Code, OpenCode, Git, Jujutsu, and GitHub CLI. Its exact digest is saved with the computer and retained across restarts. To use a custom image, add `--image alpine:3.24.1`.
 
 In Canonical, npm waits seven days after publication before selecting a new package version by default. Run `npm config get min-release-age` inside the computer to check the cooldown. To change it for a project, set `min-release-age=14` in the project's `.npmrc` for a two-week cooldown.
+
+### Private computers
+
+On a local or self-hosted server, use `--private` for personal credentials. Other workspace accounts cannot list, inspect, connect to or terminate the computer. The host operator and the compute provider retain control of the underlying machine. Programs on the computer can read credentials you save there.
+
+```sh
+id=$(magic computer new --private)
+magic computer ssh "$id"
+```
+
+Look for `(private)` in the interactive `magic computer list` output. The computer uses the server’s image, network policy and lifetime settings. The default image, Canonical, includes [Codex](../coding-agents/codex.md) and [Claude Code](../coding-agents/claude-code.md). Each agent connects directly to its service using the account you choose in the agent.
 
 ## exec
 
@@ -115,17 +127,29 @@ In a terminal, the command shows the full ID, status, notes, image name, and age
 
 ## ssh
 
-Open an interactive shell on a running Cloud computer.
+Open an interactive shell on a running computer.
 
 ```sh
 magic computer ssh <ID>
 ```
 
-For a local server, use [`exec`](#exec) to run commands.
+On a local or self-hosted server, start Codex on a [private computer](#private-computers).
 
-The connection uses MagicMtn's terminal relay. No SSH keys or inbound ports are required. The computer needs Python 3, a POSIX shell, and outbound access to MagicMtn.
+```sh
+magic computer ssh <ID> --agent codex
+```
 
-Press **Ctrl+]** to disconnect and leave the shell running. Run the command again to reconnect. Type `exit` to close the shell without terminating the computer.
+For Claude Code, run the following command.
+
+```sh
+magic computer ssh <ID> --agent claude
+```
+
+Agent terminals and remote self-hosted shells use Python 3 and a provider that supports bounded execution and background processes. A self-hosted shell requires a private computer. Local shells use the provider’s interactive shell support.
+
+Cloud shells use the MagicMtn terminal relay and require Python 3, a POSIX shell and outbound access to MagicMtn.
+
+In an agent terminal or remote shell, press **Ctrl+]** to disconnect. Run the same command to reconnect. Type `exit` in a shell to close it and keep the computer.
 
 ## cp
 

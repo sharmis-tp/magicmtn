@@ -154,14 +154,30 @@ async fn auth_request(
         .context("invalid authentication response")
 }
 
-async fn start(api: &Api, client: &str) -> Result<(String, Value, Url, bool)> {
-    let config = auth_request(api, "auth/config", None, None).await?;
-    let origin = required_string(&config, "origin")?.to_owned();
-    let origin_url = Url::parse(&origin)?;
+fn sign_in_origin(api: &Api, origin: &str, standalone: bool) -> Result<Url> {
+    let origin_url = Url::parse(origin)?;
+    // Cloud has separate API and dashboard origins. Enterprise users confirmed
+    // one HTTPS workspace, so check its identity before starting a handoff.
+    if api.deployment == Deployment::SelfHosted {
+        ensure!(
+            standalone
+                && api.base.scheme() == "https"
+                && origin == api.base.origin().ascii_serialization(),
+            "the server did not identify itself as the selected Enterprise workspace"
+        );
+    }
     ensure!(
         matches!(origin_url.scheme(), "http" | "https"),
         "invalid authentication origin"
     );
+    Ok(origin_url)
+}
+
+async fn start(api: &Api, client: &str) -> Result<(String, Value, Url, bool)> {
+    let config = auth_request(api, "auth/config", None, None).await?;
+    let origin = required_string(&config, "origin")?.to_owned();
+    let standalone = config["mode"] == "standalone";
+    let origin_url = sign_in_origin(api, &origin, standalone)?;
     let handoff = auth_request(api, "auth/desktop/start", Some(&origin), Some(json!({}))).await?;
     required_string(&handoff, "id")?;
     required_string(&handoff, "secret")?;
@@ -173,7 +189,7 @@ async fn start(api: &Api, client: &str) -> Result<(String, Value, Url, bool)> {
         "invalid browser sign-in URL"
     );
     url.query_pairs_mut().append_pair("client", client);
-    Ok((origin, handoff, url, config["mode"] == "standalone"))
+    Ok((origin, handoff, url, standalone))
 }
 
 async fn wait_for_approval(
@@ -635,6 +651,24 @@ mod tests {
         fs::create_dir_all(credentials.path(&server))?;
         assert!(credentials.load(&server).is_err());
         assert!(credentials.remove(&server).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn enterprise_sign_in_requires_the_confirmed_workspace() -> Result<()> {
+        let origin = "https://magic.example.test";
+        let mut api = Api::new(origin)?;
+        api.deployment = Deployment::SelfHosted;
+        assert_eq!(sign_in_origin(&api, origin, true)?, api.base);
+        assert!(sign_in_origin(&api, origin, false).is_err());
+        for other in [
+            "https://other.example.test",
+            "http://magic.example.test",
+            "https://magic.example.test:8443",
+            "https://magic.example.test/some/path",
+        ] {
+            assert!(sign_in_origin(&api, other, true).is_err());
+        }
         Ok(())
     }
 

@@ -20,6 +20,7 @@ mod authentication;
 mod completions;
 mod computer_output;
 mod configuration;
+mod discovery;
 mod execution;
 mod images;
 mod mcp;
@@ -139,7 +140,7 @@ enum Commands {
     /// Update magic to the latest public release
     #[command(display_order = 6)]
     Update,
-    /// Open the running local dashboard or sign in to the remote server
+    /// Open the local dashboard or sign in to MagicMtn Cloud or Enterprise
     #[command(display_order = 0)]
     Login {
         /// Application initiating the browser sign-in
@@ -957,7 +958,18 @@ async fn run(mut cli: Cli) -> Result<()> {
             "start the standalone server with `magic server start` before configuring a provider"
         );
     }
-    let mut api = Api::new(&server_url)?;
+    let interactive_login = matches!(&command, Commands::Login { client, recover: None } if client == "cli")
+        && !local
+        && cli.server_url.is_none()
+        && !cfg!(feature = "development-server")
+        && std::io::stdin().is_terminal()
+        && std::io::stdout().is_terminal()
+        && std::io::stderr().is_terminal();
+    let mut api = if interactive_login {
+        discovery::prompt(&server_url)?
+    } else {
+        Api::new(&server_url)?
+    };
     if let Some(directory) = local_directory {
         api.deployment = Deployment::Local;
         let info = magicmtn_local::connection(&directory)?;

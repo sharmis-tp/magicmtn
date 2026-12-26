@@ -93,7 +93,7 @@ Approve access in your browser. Run `magic whoami` to verify the account. Subseq
 
 ## Cloud login {#login}
 
-Stop any running local server first. If a shared workspace is selected, use `magic --server-url https://api.magicmtn.ai login` to switch to Cloud. For the default Cloud server, run the following command.
+Stop any running local server first. Run the following command and choose **MagicMtn Cloud**. For a company workspace, follow the [Enterprise sign-in instructions](cli-reference/login.md#magicmtn-enterprise).
 
 ```sh
 magic login

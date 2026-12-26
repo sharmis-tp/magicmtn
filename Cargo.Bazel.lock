@@ -1,5 +1,5 @@
 {
-  "checksum": "ce3d743528275aa983b3b8169acfd25a689683d13dd0eeea4afc9911bc72653d",
+  "checksum": "4338a42512bd8a2ae53c668398a09063cfa8de47ea35b9885183c69ae874a4db",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -9142,6 +9142,10 @@
             "target": "sha2"
           },
           {
+            "id": "system-resolver 0.2.6",
+            "target": "system_resolver"
+          },
+          {
             "id": "tar 0.4.46",
             "target": "tar"
           },
@@ -17017,6 +17021,55 @@
       ],
       "version": "0.14.0"
     },
+    "system-resolver 0.2.6": {
+      "common_attrs": {
+        "deps": {
+          "common": [
+            {
+              "id": "thiserror 2.0.21",
+              "target": "thiserror"
+            }
+          ],
+          "selects": {
+            "cfg(windows)": [
+              {
+                "id": "windows-strings 0.100.0",
+                "target": "windows_strings"
+              },
+              {
+                "id": "windows-sys 0.61.2",
+                "target": "windows_sys"
+              }
+            ]
+          }
+        },
+        "edition": "2024"
+      },
+      "library_target_name": "system_resolver",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "system-resolver",
+      "package_url": "https://github.com/GamePad64/hclient",
+      "repository": {
+        "Http": {
+          "sha256": "a4f27502a15a8376fdbcdaa73f34d7b5101f974c8870b9639b0f221aafd9b996",
+          "url": "https://static.crates.io/crates/system-resolver/0.2.6/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "system_resolver",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.2.6"
+    },
     "tar 0.4.46": {
       "common_attrs": {
         "crate_features": [
@@ -20796,6 +20849,35 @@
       ],
       "version": "0.59.3"
     },
+    "windows-link 0.100.0": {
+      "common_attrs": {
+        "edition": "2024"
+      },
+      "library_target_name": "windows_link",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "license-apache-2.0",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "windows-link",
+      "package_url": "https://github.com/microsoft/windows-rs",
+      "repository": {
+        "Http": {
+          "sha256": "9b39de7c7fe78858b0144c50c3fc000bab3be17d5e9b85b1053871693c7f7415",
+          "url": "https://static.crates.io/crates/windows-link/0.100.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "windows_link",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.100.0"
+    },
     "windows-link 0.2.1": {
       "common_attrs": {
         "edition": "2021"
@@ -20859,6 +20941,41 @@
         }
       ],
       "version": "0.4.1"
+    },
+    "windows-strings 0.100.0": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "windows-link 0.100.0",
+            "target": "windows_link"
+          }
+        ],
+        "edition": "2024"
+      },
+      "library_target_name": "windows_strings",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "license-apache-2.0",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "windows-strings",
+      "package_url": "https://github.com/microsoft/windows-rs",
+      "repository": {
+        "Http": {
+          "sha256": "6a70b590c684f1d2854f74999896f7c0558f1bdde62f599088599e20ea1d2f60",
+          "url": "https://static.crates.io/crates/windows-strings/0.100.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "windows_strings",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.100.0"
     },
     "windows-strings 0.5.1": {
       "common_attrs": {
@@ -22142,6 +22259,7 @@
     "serde_json 1.0.151",
     "sha2 0.10.9",
     "sqlx 0.9.1",
+    "system-resolver 0.2.6",
     "tar 0.4.46",
     "tempfile 3.27.0",
     "thiserror 2.0.21",

@@ -25,11 +25,12 @@ Use `magic` with MagicMtn Cloud, a local server or a [shared workspace](open-sou
 
 Starting a [local server](cli-reference/server.md) selects that installation for the CLI and Pi extension. If you have an active remote CLI session, run `magic logout` before starting the server.
 
-| Target           | How to select it                                          |
-| ---------------- | --------------------------------------------------------- |
-| Local server     | Run `magic server start` on the host.                     |
-| Shared workspace | Run `magic --server-url https://magic.example.org login`. |
-| MagicMtn Cloud   | Run `magic --server-url https://api.magicmtn.ai login`.   |
+| Target              | How to select it                                          |
+| ------------------- | --------------------------------------------------------- |
+| Local server        | Run `magic server start` on the host.                     |
+| Shared workspace    | Run `magic --server-url https://magic.example.org login`. |
+| MagicMtn Enterprise | Run `magic login` and choose **MagicMtn Enterprise**.     |
+| MagicMtn Cloud      | Run `magic login` and choose **MagicMtn Cloud**.          |
 
 Use your workspace’s public HTTPS origin in place of the example. After remote sign-in, commands use the saved server URL. Run [`magic whoami`](cli-reference/whoami.md) to check your selection.
 

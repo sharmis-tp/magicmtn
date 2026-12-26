@@ -2,6 +2,14 @@
 
 User-visible changes grouped by CLI release, newest first. Dates are publication dates in UTC.
 
+## [2.1.0](https://github.com/useMagicMtn/magicmtn/releases/tag/v2.1.0) - 2026-12-26
+
+- Choose Cloud or Enterprise in `magic login`. For Enterprise, enter your work email or domain to find your workspace through DNS, then confirm the HTTPS address before signing in.
+- Run `magic computer list --format json` to get full computer IDs and timestamps in scripts. In a terminal, `magic computer list` shows short IDs and computer ages.
+- Use the computer’s `id` in scripts that read `magic computer show --format json`. Computer output now omits internal provider details, including `provider_id`.
+- Find usage examples in the help for `magic computer` and `magic pi` commands.
+- Press Option+Enter to insert a newline in a Pi prompt on a computer running the updated Canonical image.
+
 ## [2.0.0](https://github.com/useMagicMtn/magicmtn/releases/tag/v2.0.0) - 2026-12-21
 
 - Download files with `magic computer cp <ID>:<PATH> [DESTINATION]`; omit the destination to save the remote filename in your current directory.

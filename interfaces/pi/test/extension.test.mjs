@@ -12,13 +12,15 @@ const connection = { id: "7f0b4271-bf76-4de0-8e76-ddd1b0e5ee13", display_name: "
 const model = { id: "5269bd6d-e31d-42e8-812f-989be2bb3e57", display_name: "Model", provider: "fireworks" };
 const workspace = { id: "d215125b-4896-4ca4-a36f-aefdeea095fb", provider: "exe", status: "running", created_at: "2026-10-14" };
 
-async function fixture(t, { image = true, workspaces = [], failCreate = false, failAttach = false, interruptAttach = false, removeCliBeforeAttach = false, signedIn = true, local = false, localImages = [{name:"canonical",is_default:true,preparations:[{provider:"modal",ready:true}]}], models = [model], defaults = {} } = {}) {
+async function fixture(t, { image = true, workspaces = [], sessions = [{ state: "running" }], failCreate = false, failAttach = false, interruptAttach = false, removeCliBeforeAttach = false, signedIn = true, local = false, localImages = [{name:"canonical",is_default:true,preparations:[{provider:"modal",ready:true}]}], models = [model], defaults = {} } = {}) {
   const directory = mkdtempSync(join(tmpdir(), "magicmtn-extension-"));
   const log = join(directory, "calls.jsonl");
   writeFileSync(log, "");
   const accountPath = join(directory, "account.json");
   const catalogPath = join(directory, "catalog.json");
   const workspacesPath = join(directory, "workspaces.json");
+  const sessionsPath = join(directory, "sessions.json");
+  writeFileSync(sessionsPath, JSON.stringify(sessions));
   writeFileSync(workspacesPath, JSON.stringify(workspaces));
   writeFileSync(catalogPath, JSON.stringify({ models, defaults: { model_id: models[0]?.id, ...defaults }, default_image: image ? { display_name: "MagicMtn Canonical" } : null }));
   const account = { signed_in: true, user: { display_name: "Rodrigo", email: "rodrigo@example.test" } };
@@ -46,7 +48,14 @@ if(args[1]==='attach'){
   process.exit(0);
 }
 if(args[1]==='connect')result={id:'pi-connection'};
-if(['status','stop','restart'].includes(args[1]))result={state:'running',generation:2};
+if(args[1]==='status'){
+  const path = ${JSON.stringify(sessionsPath)};
+  const sessions = JSON.parse(fs.readFileSync(path,'utf8'));
+  result = sessions.shift();
+  if (sessions.length) fs.writeFileSync(path,JSON.stringify(sessions));
+  if (result.error) { console.error(result.error); process.exit(1); }
+}
+if(['stop','restart'].includes(args[1]))result={requested:args[1]==='stop'?'stopped':'running'};
 if(args[1]==='account')result=JSON.parse(fs.readFileSync(${JSON.stringify(accountPath)},'utf8'));
 if(args[1]==='catalog')result=JSON.parse(fs.readFileSync(${JSON.stringify(catalogPath)},'utf8'));
 if(args[1]==='defaults'){const c=JSON.parse(fs.readFileSync(${JSON.stringify(catalogPath)},'utf8'));c.defaults={model_id:args[args.indexOf('--model')+1]};fs.writeFileSync(${JSON.stringify(catalogPath)},JSON.stringify(c));result={saved:true}};
@@ -315,7 +324,7 @@ test("open lists every live instance across backends without grouping", async (t
   assert.doesNotMatch(f.menus[0].items.join(" "), /exe.dev|Apple Container/);
   assert.match(f.menus[0].items[1], /MagicMtn Canonical/);
   assert.deepEqual(f.menus[1].items, ["Resume", "Terminate", "Stop agent", "Restart agent"]);
-  assert.deepEqual(f.calls(), [["pi", "account"], ["pi", "list"], ["pi", "attach", third.id]]);
+  assert.deepEqual(f.calls(), [["pi", "account"], ["pi", "list"], ["pi", "status", third.id], ["pi", "attach", third.id]]);
 });
 test("open with no live workspaces does not start provisioning", async (t) => {
   const f = await fixture(t);
@@ -328,7 +337,73 @@ test("Resume is first and reconnects the selected workspace", async (t) => {
   f.choices.push("View computers", 0, (picker) => picker.handleInput("\r"));
   await f.command.handler("", f.ctx);
   assert.equal(f.menus[2].items[0], "Resume");
-  assert.deepEqual(f.calls(), [["pi", "account"], ["pi", "catalog"], ["pi", "list"], ["pi", "attach", workspace.id]]);
+  assert.deepEqual(f.calls(), [["pi", "account"], ["pi", "catalog"], ["pi", "list"], ["pi", "status", workspace.id], ["pi", "attach", workspace.id]]);
+});
+test("Resume restarts an exited Pi once and waits for the agent to run in the same workspace", async (t) => {
+  const f = await fixture(t, { workspaces: [workspace], sessions: [
+    { state: "exited", desired_state: "running", generation: 1 },
+    { state: "exited", desired_state: "running", generation: 2 },
+    { state: "running", desired_state: "running", generation: 2 },
+  ] });
+  f.ctx.ui.confirm = async () => false;
+  f.choices.push(0, "Resume");
+  await f.command.handler("view", f.ctx);
+  assert.deepEqual(f.calls().slice(2), ["status", "restart", "status", "status", "attach"].map(action => ["pi", action, workspace.id]));
+  assert.deepEqual(f.terminalEvents, ["stop", "start"]);
+});
+for (const confirmed of [false, true]) {
+  test(`Resume asks before restarting a stopped Pi (confirmed: ${confirmed})`, async (t) => {
+    const f = await fixture(t, { workspaces: [workspace], sessions: [
+      { state: "stopped", desired_state: "stopped" }, { state: "running", desired_state: "running" },
+    ] });
+    const confirm = t.mock.method(f.ctx.ui, "confirm", async () => confirmed);
+    f.choices.push(0, "Resume");
+    await f.command.handler("view", f.ctx);
+    assert.equal(confirm.mock.callCount(), 1);
+    assert.deepEqual(f.calls().slice(2).map(args => args[1]), confirmed ? ["status", "restart", "status", "attach"] : ["status"]);
+    if (!confirmed) assert.deepEqual(f.terminalEvents, []);
+  });
+}
+test("Resume reports a status failure without trying to start or attach to Pi", async (t) => {
+  const f = await fixture(t, { workspaces: [workspace], sessions: [{ error: "Could not reach server" }] });
+  f.choices.push(0, "Resume");
+  await f.command.handler("view", f.ctx);
+  assert.deepEqual(f.calls().slice(2), [["pi", "status", workspace.id]]);
+  assert.deepEqual(f.notices.at(-1), { type: "error", message: "Could not reach server" });
+});
+test("Resume preserves first attach for a workspace without a session", async (t) => {
+  const f = await fixture(t, { workspaces: [workspace], sessions: [
+    { error: "Error: server returned 404 Not Found: session not found" },
+  ] });
+  f.choices.push(0, "Resume");
+  await f.command.handler("view", f.ctx);
+  assert.deepEqual(f.calls().slice(2), [["pi", "status", workspace.id], ["pi", "attach", workspace.id]]);
+});
+test("Resume waits for an already requested restart without issuing another one", async (t) => {
+  const f = await fixture(t, { workspaces: [workspace], sessions: [
+    { state: "stopped", desired_state: "running" }, { state: "running", desired_state: "running" },
+  ] });
+  f.choices.push(0, "Resume");
+  await f.command.handler("view", f.ctx);
+  assert.deepEqual(f.calls().slice(2).map(args => args[1]), ["status", "status", "attach"]);
+});
+test("Resume times out without attaching if Pi never starts", async (t) => {
+  const f = await fixture(t, { workspaces: [workspace], sessions: [{ state: "stopped", desired_state: "running" }] });
+  t.mock.method(AbortSignal, "timeout", () => AbortSignal.abort());
+  f.choices.push(0, "Resume");
+  await f.command.handler("view", f.ctx);
+  assert.match(f.notices.at(-1).message, /Timed out.*magic pi status/);
+  assert.deepEqual(f.terminalEvents, []);
+});
+test("Resume respects a stop requested while waiting for Pi to restart", async (t) => {
+  const f = await fixture(t, { workspaces: [workspace], sessions: [
+    { state: "exited", desired_state: "running" }, { state: "running", desired_state: "stopped" },
+  ] });
+  f.choices.push(0, "Resume");
+  await f.command.handler("view", f.ctx);
+  assert.match(f.notices.at(-1).message, /stopped/);
+  assert.deepEqual(f.terminalEvents, []);
+  assert.equal(f.calls().filter(args => args[1] === "restart").length, 1);
 });
 test("missing default image and uncertain creation never fall through to attach", async (t) => {
   const f = await fixture(t, { image: false });

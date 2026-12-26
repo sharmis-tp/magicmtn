@@ -1,3 +1,5 @@
+import { pickDefault } from "./picker.js";
+
 // Pi keeps its model and host tools. Sandbox calls use the private local server.
 export async function registerLocalTools(pi, request) {
   const definitions = await request(["--local", "mcp", "tools"]);
@@ -64,8 +66,7 @@ export async function localMenu(action, ctx, request, terminal) {
   const { workspaces } = await run(["list"]);
   const sessions = workspaces.filter((item) => item.desired !== "terminated");
   if (!sessions.length) {
-    ctx.ui.notify("Use /magic new to create a computer.", "info");
-    return;
+    return pickDefault(ctx, { title: "Local computers", items: [], emptyMessage: "No local computers." });
   }
   const selection = await ctx.ui.select("Local computers", sessions.map((item) => `${item.id} · ${item.status}`));
   const workspace = sessions.find((item) => selection?.startsWith(item.id));

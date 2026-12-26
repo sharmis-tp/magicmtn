@@ -308,7 +308,7 @@ export default function magicmtn(pi) {
           account ??= await magic(["pi", "account"]);
           await synchronizeMode(ctx, account);
           if (mode === "local") {
-            await localMenu(action, ctx, magic, terminal);
+            if (await localMenu(action, ctx, magic, terminal) === BACK) { action = ""; continue navigation; }
             return;
           }
           if (!account.signed_in) {
@@ -366,11 +366,9 @@ export default function magicmtn(pi) {
             computers: while (true) {
               const { workspaces } = await magic(["pi", "list"]);
               const running = workspaces.filter((w) => ["running", "starting"].includes(w.status));
-              if (!running.length) {
-                ctx.ui.notify("No live workspaces. Use /magic new to create one.", "info");
-                return;
-              }
-              workspace = await select(ctx, "Computers", running, (w) => `${w.image?.display_name || "MagicMtn Canonical"} · ${w.created_at}`, true, states);
+              workspace = running.length
+                ? await select(ctx, "Computers", running, (w) => `${w.image?.display_name || "MagicMtn Canonical"} · ${w.created_at}`, true, states)
+                : await pickDefault(ctx, { title: "Computers", items: [], emptyMessage: "No running computers." });
               if (workspace === BACK) { action = ""; continue navigation; }
               if (!workspace) return;
               while (true) {

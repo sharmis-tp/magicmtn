@@ -326,11 +326,23 @@ test("open lists every live instance across backends without grouping", async (t
   assert.deepEqual(f.menus[1].items, ["Resume", "Terminate", "Stop agent", "Restart agent"]);
   assert.deepEqual(f.calls(), [["pi", "account"], ["pi", "list"], ["pi", "status", third.id], ["pi", "attach", third.id]]);
 });
-test("open with no live workspaces does not start provisioning", async (t) => {
+test("View computers shows an empty list and Enter returns to the main menu", async (t) => {
   const f = await fixture(t);
+  f.choices.push("View computers", (picker) => picker.handleInput("\r"));
+  await f.command.handler("", f.ctx);
+  assert.deepEqual(f.menus.map((menu) => menu.title), ["MagicMtn · Rodrigo", "Computers", "MagicMtn · Rodrigo"]);
+  assert.deepEqual(f.menus[1].items, []);
+  assert.match(f.menus[1].rendered, /No running computers\./);
+  assert.match(f.menus[1].rendered, /Back to main menu/);
+  assert.equal(f.menus[2].items[f.menus[2].index], "View computers");
+  assert.deepEqual(f.notices, []);
+});
+test("Escape closes an empty computer list without provisioning", async (t) => {
+  const f = await fixture(t, { workspaces: [{ ...workspace, status: "ended" }] });
   await f.command.handler("open", f.ctx);
   assert.deepEqual(f.calls(), [["pi", "account"], ["pi", "list"]]);
-  assert.match(f.notices.at(-1).message, /No live workspaces/);
+  assert.deepEqual(f.menus[0].items, []);
+  assert.deepEqual(f.notices, []);
 });
 test("Resume is first and reconnects the selected workspace", async (t) => {
   const f = await fixture(t, { workspaces: [workspace] });
@@ -460,6 +472,8 @@ test("termination uses the existing workspace lifecycle", async (t) => {
   await f.command.handler("view", f.ctx);
   assert.deepEqual(f.calls(), [["pi", "account"], ["pi", "list"], ["pi", "terminate", workspace.id], ["pi", "list"]]);
   assert.ok(f.notices.some((notice) => /ended/.test(notice.message)));
+  assert.deepEqual(f.menus.at(-1).items, []);
+  assert.match(f.menus.at(-1).rendered, /Back to main menu/);
 });
 
 test("terminating one sandbox refreshes the list and preserves other sandboxes", async (t) => {
@@ -597,6 +611,16 @@ test("View computers lists local managed sessions", async (t) => {
   assert.deepEqual(f.menus[0].items, ["New computer", "View computers", "Default model"]);
   assert.deepEqual(f.menus[1].items, [`${workspace.id} · running`]);
   assert.deepEqual(f.calls().at(-1), ["--local", "pi", "list"]);
+});
+
+test("Left returns from an empty local computer list to the local menu", async (t) => {
+  const f = await fixture(t, { local: true, workspaces: [{ ...workspace, desired: "terminated" }] });
+  f.choices.push("View computers", "<left>");
+  await f.command.handler("", f.ctx);
+  assert.deepEqual(f.menus.map((menu) => menu.title), ["MagicMtn · Local", "Local computers", "MagicMtn · Local"]);
+  assert.deepEqual(f.menus[1].items, []);
+  assert.match(f.menus[1].rendered, /Back to main menu/);
+  assert.deepEqual(f.notices, []);
 });
 
 test("local default provisions the chosen provider model without a Cloud login", async (t) => {

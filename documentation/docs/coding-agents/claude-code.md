@@ -2,40 +2,42 @@
 title: Claude Code
 ---
 
-# Run Claude Code in a local sandbox
+# Run Claude Code on a private computer
 
-Use your Claude subscription to run Claude Code inside a MagicMtn sandbox on your Mac. Claude Code edits files and runs commands inside the sandbox. Sign in directly to Claude Code with your own account.
+Use your Claude subscription on a local or self-hosted MagicMtn computer. You sign in directly to Claude Code, which runs commands and edits files on that computer.
 
-## Start MagicMtn
+## Connect to MagicMtn
 
-Install the [MagicMtn CLI](../cli-basics.md#install) and [Apple Container](https://github.com/apple/container), then start the local server with internet access for new sandboxes.
+For a team workspace, [sign in from your workstation](../cli-reference/login.md#magicmtn-enterprise) with a member or administrator account. Ask the operator to prepare MagicMtn Canonical and allow outbound access to Anthropic.
+
+For a local Mac, [start the server](../cli-reference/server.md#start) with Apple Container. Leave it running and prepare the image in another terminal.
 
 ```sh
-container system start
-magic provider install apple-container
-magic server start --network default
+magic images prepare canonical --provider apple-container
 ```
-
-Keep this terminal open. If you already started the server without internet access, run `magic server stop`, then start it again with `--network default` before creating a sandbox.
 
 ## Create a sandbox and sign in
 
-In another terminal, create a sandbox and open its shell.
+Create a [private computer](../cli-reference/computer.md#private-computers) and start Claude Code.
 
 ```sh
-magic --local computer new |
-  xargs -o magic --local computer ssh
+id=$(magic computer new --private)
+magic computer ssh "$id" --agent claude
 ```
 
-Inside the sandbox, start Claude Code.
+Choose your Claude account in Claude Code. Open the sign-in URL in your browser. If the browser displays a code, paste it into the Claude Code prompt.
+
+## Reconnect or open a shell
+
+Press **Ctrl+]** to disconnect while Claude Code keeps running. Repeat `magic computer ssh "$id" --agent claude` to reconnect. If you open another terminal, find the ID with `magic computer list` and set `id` again.
+
+Open a shell on the same computer to clone a project, set up tools or sign out.
 
 ```sh
-claude
+magic computer ssh "$id"
 ```
 
-Choose to sign in with your Claude account and open the sign-in URL in your Mac’s browser. If the browser shows a login code, paste it into the Claude Code prompt in the sandbox. Clone or copy your project into the sandbox before working on it.
-
-Exit Claude Code with `/exit`, then type `exit` to return to your Mac. Use `magic --local computer list` to find the sandbox ID and run `magic --local computer ssh <ID>` to reopen it. Run `claude --continue` from the same project directory to resume your most recent conversation there.
+To resume the most recent conversation in a project, open the computer’s shell, change to the project directory and run `claude --continue`.
 
 ## Connect MCP tools
 
@@ -61,6 +63,10 @@ See the [MagicMtn MCP reference](../cli-reference/mcp.md) for details.
 
 ## Finish
 
-Run `claude auth logout` inside the sandbox to sign out. Copy out any files you want to keep, then delete the sandbox from your Mac with `magic --local computer terminate <ID>`.
+Run `claude auth logout` in the computer’s shell and type `exit` to return to your workstation. [Copy out any files](../cli-reference/computer.md#cp) you want to keep before deleting the computer.
 
-New sandboxes expire after 24 hours by default. See [local server settings](../cli-reference/server.md) for lifetime and cleanup options.
+```sh
+magic computer terminate "$id" --yes
+```
+
+Computers expire after 24 hours by default. The operator can set a shorter [lifetime](../cli-reference/server.md#start-options).

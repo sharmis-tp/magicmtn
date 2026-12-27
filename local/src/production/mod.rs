@@ -272,6 +272,8 @@ async fn authorize(
     if !allowed {
         return Err(DENIED);
     }
+    req.extensions_mut()
+        .insert(magicmtn_engine::sandboxes::WorkspaceMember(user.id));
     req.extensions_mut().insert(credential);
     req.extensions_mut().insert(user);
     Ok(next.run(req).await)
@@ -319,7 +321,7 @@ pub(super) fn api(
     ttl_seconds: u32,
 ) -> Router {
     use super::{LocalPolicy, ServiceState, Store};
-    magicmtn_engine::sandboxes::router(
+    crate::computers::router(
         ServiceState {
             store: Store::Sqlite(database.clone()),
             registry,
@@ -354,6 +356,9 @@ impl magicmtn_engine::sandboxes::SandboxPolicy for WorkspacePolicy {
         self.1.clone().or_else(|| self.0.default_template())
     }
     fn public_record(&self, mut record: Value) -> Value {
+        if magicmtn_engine::sandboxes::private_computer(&record) {
+            record["private"] = json!(true);
+        }
         record["metadata"] = json!({});
         record
     }

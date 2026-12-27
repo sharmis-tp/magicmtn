@@ -761,3 +761,89 @@ async fn stopped_session_skips_initialization_and_tracks_sandbox_exit() -> Resul
     service.registry.shutdown().await;
     Ok(())
 }
+
+#[tokio::test]
+async fn private_terminals_run_the_guest_clients_without_pi_or_a_model() -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let (dir, service) = fixture().await?;
+    let app = crate::computers::router(
+        service.sandboxes(),
+        Arc::new(LocalPolicy { ttl_seconds: 600 }),
+    );
+    let id = Uuid::new_v4();
+    let (status, computer) = request(
+        &app,
+        "POST",
+        "/v1/sandboxes/private",
+        json!({"idempotency_key":id,"provider":"test-local"}),
+    )
+    .await;
+    assert_eq!(status, 200, "{computer}");
+    let size = json!({"cols":80,"rows":25});
+    let terminal = format!("/v1/sandboxes/{id}/terminals");
+    assert_eq!(
+        request(&app, "POST", &format!("{terminal}/other"), size.clone())
+            .await
+            .0,
+        400
+    );
+    for client in ["codex", "claude"] {
+        let executable = dir.path().join("guest/bin").join(client);
+        std::fs::write(
+            &executable,
+            r#"#!/usr/bin/env python3
+import os, sys
+assert os.isatty(0) and os.get_terminal_size().columns == 80
+assert sys.argv[1:] == (["--no-daemon"] if os.path.basename(sys.argv[0]) == "codex" else [])
+assert not any(k in os.environ for k in ['OPENAI_API_KEY','ANTHROPIC_API_KEY','MAGICMTN_TOKEN'])
+print('READY ' + os.path.basename(sys.argv[0]), flush=True)
+for line in sys.stdin:
+    print('GOT ' + line.strip(), flush=True)
+    if line.strip() == 'finish':
+        break
+"#,
+        )?;
+        std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700))?;
+        let path = format!("{terminal}/{client}");
+        let (status, first) = request(&app, "POST", &path, size.clone()).await;
+        assert_eq!(status, 200, "{first}");
+        let frame = |attachment: &Value, seq: u64, cursor: u64, input: &str| {
+            json!({"client_id":attachment["client_id"],"seq":seq,"cursor":cursor,
+                "input":B64.encode(input),"cols":80,"rows":25})
+        };
+        let poll = format!("{path}/poll");
+        let input = frame(&first, 1, 0, "once\n");
+        for _ in 0..2 {
+            assert_eq!(request(&app, "POST", &poll, input.clone()).await.0, 200);
+        }
+        let (status, second) = request(&app, "POST", &path, size.clone()).await;
+        assert_eq!(status, 200);
+        assert_ne!(first["client_id"], second["client_id"]);
+        assert_eq!(request(&app, "POST", &poll, input).await.0, 409);
+        let mut output = Vec::new();
+        for seq in 1..=40 {
+            let frame = frame(
+                &second,
+                seq,
+                output.len() as u64,
+                if seq == 1 { "finish\n" } else { "" },
+            );
+            let (status, response) = request(&app, "POST", &poll, frame).await;
+            assert_eq!(status, 200, "{response}");
+            output.extend(B64.decode(response["output"].as_str().unwrap())?);
+            if !response["exit_code"].is_null() {
+                assert_eq!(response["exit_code"], 0);
+                break;
+            }
+            assert!(seq < 40, "guest terminal did not exit");
+        }
+        let output = String::from_utf8(output)?;
+        assert!(output.contains(&format!("READY {client}")), "{output}");
+        assert_eq!(output.matches("GOT once").count(), 1, "{output}");
+        assert!(output.contains("GOT finish"));
+    }
+    let events = std::fs::read_to_string(dir.path().join("events"))?;
+    assert!(!events.contains("\"name\": \"infer\""));
+    service.registry.shutdown().await;
+    Ok(())
+}

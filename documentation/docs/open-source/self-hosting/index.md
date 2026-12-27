@@ -6,7 +6,7 @@ slug: /open-source/self-hosting
 
 Run one MagicMtn server on a persistent host and let your team sign in over HTTPS. For personal use, follow the [single-user setup](../../cli-reference/server.md#start).
 
-Everyone with the member role can run commands on other members’ computers and read their files. Use separate installations for teams that need isolation. Set budgets and quotas with your providers.
+Members can run commands and read files on shared computers. Use [private computers](../../cli-reference/computer.md#private-computers) for individual sign-ins. Use separate installations for teams that need isolation. Set budgets and quotas with your providers.
 
 ## Prepare the host
 
@@ -86,7 +86,18 @@ magic computer list
 magic images list
 ```
 
-Use [`magic computer exec`](../../cli-reference/computer.md) to run commands remotely. Configure providers, prepare images, open interactive shells and run local Pi sessions on the host. New computers use the host’s placement and lifetime settings.
+Use [`magic computer exec`](../../cli-reference/computer.md#exec) to run commands remotely. Configure providers and prepare images on the host.
+
+## Run a coding agent
+
+With a member or administrator account, create a private computer from your workstation. Start [Codex](../../coding-agents/codex.md) or [Claude Code](../../coding-agents/claude-code.md) and sign in through the agent. For example, to use Codex, run the following commands.
+
+```sh
+id=$(magic computer new --private)
+magic computer ssh "$id" --agent codex
+```
+
+The operator must prepare an image with the agent and Python 3, and allow outbound access to its service. The provider must support bounded execution and background processes.
 
 Next, [give your team access](users-and-permissions.md) or [connect an automated client](service-accounts.md).
 

@@ -315,11 +315,15 @@ enum ComputerCommands {
     /// Create a managed computer, or use an explicit provider image
     #[command(after_help = examples!(
         "computer new",
+        "computer new --private",
         "computer new --image canonical --notes my-dev",
         "computer new --ram 4..8 --vcpu 2",
         "computer new --restricted --packages npm,pypi",
     ))]
     New {
+        /// Reserve a computer for your own sign-ins on a local or self-hosted server
+        #[arg(long)]
+        private: bool,
         /// Restrict internet access to authorized services and selected package registries
         #[arg(long)]
         restricted: bool,
@@ -372,8 +376,17 @@ enum ComputerCommands {
         command: Vec<String>,
     },
     /// Open an interactive shell; exit returns to your terminal
-    #[command(after_help = examples!("computer ssh 1a2b3c4d"))]
-    Ssh { id: String },
+    #[command(after_help = examples!(
+        "computer ssh 1a2b3c4d",
+        "computer ssh 1a2b3c4d --agent codex",
+        "computer ssh 1a2b3c4d --agent claude",
+    ))]
+    Ssh {
+        id: String,
+        /// Run Codex or Claude Code directly on a private computer
+        #[arg(long, value_parser = ["codex", "claude"])]
+        agent: Option<String>,
+    },
     /// Copy a file to or from a computer
     #[command(after_help = examples!(
         r#"computer cp 1a2b3c4d "$LOCAL_FILE""#,
@@ -1089,6 +1102,7 @@ async fn run(mut cli: Cli) -> Result<()> {
     use reqwest::Method;
     match command {
         ComputerCommands::New {
+            private,
             secret_binding,
             restricted,
             unrestricted,
@@ -1106,6 +1120,10 @@ async fn run(mut cli: Cli) -> Result<()> {
         } => {
             let standalone = api.standalone();
             anyhow::ensure!(
+                standalone || !private,
+                "private computers require a local or self-hosted server"
+            );
+            anyhow::ensure!(
                 !standalone || (model.is_none() && pi_connection.is_none()),
                 "standalone computers use the agent's own inference. Omit --model and --pi-connection"
             );
@@ -1122,7 +1140,12 @@ async fn run(mut cli: Cli) -> Result<()> {
                 }
                 body["connection_id"] = json!(connection);
                 body["notes"] = json!(notes);
-                ("v1/sandboxes", body)
+                let route = if private {
+                    "v1/sandboxes/private"
+                } else {
+                    "v1/sandboxes"
+                };
+                (route, body)
             } else {
                 match image {
                     Some(image) => (
@@ -1143,7 +1166,7 @@ async fn run(mut cli: Cli) -> Result<()> {
             };
             if let Some(binding) = secret_binding {
                 anyhow::ensure!(
-                    route == "v1/sandboxes",
+                    standalone || route == "v1/sandboxes",
                     "secret bindings require --image on this server"
                 );
                 body["secret_binding"] = json!(binding);
@@ -1178,9 +1201,21 @@ async fn run(mut cli: Cli) -> Result<()> {
                 "command failed or timed out on the computer"
             );
         }
-        ComputerCommands::Ssh { id } => {
+        ComputerCommands::Ssh { id, agent } => {
             validate_id(&id)?;
-            if local {
+            if agent.is_some() || api.deployment == Deployment::SelfHosted {
+                anyhow::ensure!(
+                    api.standalone(),
+                    "agent terminals require a local or self-hosted server"
+                );
+                let program = agent.as_deref().unwrap_or("shell");
+                pi::terminal(
+                    &api,
+                    &format!("v1/sandboxes/{id}/terminals/{program}"),
+                    &format!("{program} on computer {id}"),
+                )
+                .await?;
+            } else if local {
                 sandbox_shell::run(&api, &id).await?;
             } else {
                 pi::sandbox_shell(&api, &id).await?;

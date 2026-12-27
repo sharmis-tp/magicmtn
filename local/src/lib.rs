@@ -23,6 +23,7 @@ mod dashboard;
 pub mod images;
 pub use magicmtn_engine::computer_selection::{Quantity, Wildcard};
 pub use magicmtn_engine::sandboxes::network::Network;
+mod computers;
 mod pi;
 mod production;
 mod provider_credentials;
@@ -212,7 +213,7 @@ pub fn router(
 ) -> Router {
     let store = store.into();
     let shell = shell::router(store.clone(), registry.clone());
-    magicmtn_engine::sandboxes::router(
+    computers::router(
         ServiceState { store, registry },
         Arc::new(LocalPolicy { ttl_seconds }),
     )

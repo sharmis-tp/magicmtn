@@ -196,13 +196,31 @@ pub fn router(state: impl Into<ServiceState>, policy: std::sync::Arc<dyn Sandbox
         .layer(axum::Extension(policy))
         .with_state(state.into())
 }
+/// Supplied by an authenticated shared workspace. The private operator API
+/// has no member and retains access for recovery and cleanup.
+#[derive(Clone, Copy)]
+pub struct WorkspaceMember(pub Uuid);
+
+pub fn private_computer(record: &Value) -> bool {
+    record["metadata"]["_magicmtn_workspace"]["kind"] == "private"
+}
+
+pub fn visible_to(record: &Value, member: Option<&WorkspaceMember>) -> bool {
+    member.is_none_or(|member| {
+        !private_computer(record)
+            || record["metadata"]["_magicmtn_workspace"]["owner"] == json!(member.0)
+    })
+}
+
 async fn list(
+    member: Option<axum::Extension<WorkspaceMember>>,
     State(s): State<ServiceState>,
     axum::Extension(policy): axum::Extension<std::sync::Arc<dyn SandboxPolicy>>,
 ) -> Reply {
     let records = s.store.records(None).await.map_err(failed)?;
     Ok(Json(json!(records
         .into_iter()
+        .filter(|record| visible_to(record, member.as_deref()))
         .map(|record| policy.public_record(record))
         .collect::<Vec<_>>())))
 }
@@ -214,25 +232,49 @@ pub async fn resolve(pool: &PgPool, id: &str) -> Result<Value, (StatusCode, Stri
 }
 
 pub async fn resolve_store(store: &Store, id: &str) -> Result<Value, ApiError> {
+    resolve_visible(store, id, None).await
+}
+
+pub async fn resolve_visible(
+    store: &Store,
+    id: &str,
+    member: Option<&WorkspaceMember>,
+) -> Result<Value, ApiError> {
     if !valid_prefix(id) {
         return Err(invalid("expected a sandbox UUID or hexadecimal prefix"));
     }
-    let records = store.records(Some(id)).await.map_err(failed)?;
-    match records.as_slice() {
-        [record] => Ok(record.clone()),
-        [] => Err((StatusCode::NOT_FOUND, "sandbox not found".into())),
+    let mut records = store.records(Some(id)).await.map_err(failed)?;
+    // Prefix lookups stop after two rows. If one is private, a third match
+    // could still make the prefix ambiguous for this member.
+    if records.len() == 2 && records.iter().any(|record| !visible_to(record, member)) {
+        let prefix = id.to_ascii_lowercase();
+        records = store.records(None).await.map_err(failed)?;
+        records.retain(|record| {
+            record["id"]
+                .as_str()
+                .is_some_and(|s| s.starts_with(&prefix))
+        });
+    }
+    let mut matches = records
+        .into_iter()
+        .filter(|record| visible_to(record, member));
+    match (matches.next(), matches.next()) {
+        (Some(record), None) => Ok(record),
+        (None, _) => Err((StatusCode::NOT_FOUND, "sandbox not found".into())),
         _ => Err((
             StatusCode::CONFLICT,
             "sandbox prefix is ambiguous; use the full UUID".into(),
         )),
     }
 }
+
 async fn show(
+    member: Option<axum::Extension<WorkspaceMember>>,
     State(s): State<ServiceState>,
     Path(id): Path<String>,
     axum::Extension(policy): axum::Extension<std::sync::Arc<dyn SandboxPolicy>>,
 ) -> Reply {
-    resolve_store(&s.store, &id)
+    resolve_visible(&s.store, &id, member.as_deref())
         .await
         .map(|record| Json(policy.public_record(record)))
 }
@@ -504,7 +546,8 @@ pub async fn create_record_with_election(
                 })?;
             (binding, candidate)
         } else {
-            select_computer(&s, &body, filters, policy, workspace.is_some()).await?
+            let managed = workspace.as_ref().is_some_and(|w| w["kind"] != "private");
+            select_computer(&s, &body, filters, policy, managed).await?
         };
         allocation = Some(candidate.allocation);
         body.provider = binding.pin.name.clone();
@@ -747,18 +790,26 @@ pub async fn create_record_with_election(
         .ok_or_else(|| failed("sandbox missing"))
 }
 async fn terminate(
+    member: Option<axum::Extension<WorkspaceMember>>,
     State(s): State<ServiceState>,
     Path(prefix): Path<String>,
     axum::Extension(policy): axum::Extension<std::sync::Arc<dyn SandboxPolicy>>,
 ) -> Reply {
-    terminate_record(s, &prefix)
+    terminate_visible(s, &prefix, member.as_deref())
         .await
         .map(|record| Json(policy.public_record(record)))
 }
 
 pub async fn terminate_record(s: impl Into<ServiceState>, prefix: &str) -> Result<Value, ApiError> {
-    let s = s.into();
-    let record = resolve_store(&s.store, prefix).await?;
+    terminate_visible(s.into(), prefix, None).await
+}
+
+async fn terminate_visible(
+    s: ServiceState,
+    prefix: &str,
+    member: Option<&WorkspaceMember>,
+) -> Result<Value, ApiError> {
+    let record = resolve_visible(&s.store, prefix, member).await?;
     let id: Uuid = serde_json::from_value(record["id"].clone()).map_err(failed)?;
     s.store
         .request_termination(id, "sandbox_terminated")

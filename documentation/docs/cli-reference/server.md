@@ -28,7 +28,7 @@ Canonical is included in the local image catalog. Prepare it with `magic --local
 
 A successful start selects local mode for the CLI and Pi extension. Commands use the server’s saved address and private credential automatically. No MagicMtn account, subscription, or login is required. See the [computer command reference](computer.md) for listing, execution, and termination options.
 
-Use an ID from `magic computer list` in `magic computer ssh <ID>` to open a shell, then type `exit` to return. Follow [Codex on a local computer](../coding-agents/codex.md) to use your ChatGPT subscription and MCP tools.
+Use an ID from `magic computer list` in `magic computer ssh <ID>` to open a shell, then type `exit` to return. Use a private computer to sign in to [Codex](../coding-agents/codex.md) or [Claude Code](../coding-agents/claude-code.md) with your own subscription.
 
 ### Start options
 

@@ -2,71 +2,61 @@
 title: Codex
 ---
 
-# Use Codex in a local sandbox
+# Run Codex on a private computer
 
-Run Codex with your ChatGPT subscription inside a MagicMtn sandbox on your Mac. Codex works with the sandbox's files, shell, and MCP tools. Your Codex login stays in the local sandbox.
+Use your ChatGPT subscription on a local or self-hosted MagicMtn computer. You sign in directly to Codex, which runs commands and edits files on that computer.
 
-## Start MagicMtn
+## Connect to MagicMtn
 
-Install the [MagicMtn CLI](../cli-basics.md#install) and [Apple Container](https://github.com/apple/container), then run:
+For a team workspace, [sign in from your workstation](../cli-reference/login.md#magicmtn-enterprise) with a member or administrator account. Ask the operator to prepare MagicMtn Canonical and allow outbound access to OpenAI.
+
+For a local Mac, [start the server](../cli-reference/server.md#start) with Apple Container. Leave it running and prepare the image in another terminal.
 
 ```sh
-container system start
-magic provider install apple-container
-magic logout
-magic server start --network default
+magic images prepare canonical --provider apple-container
 ```
-
-Keep the server terminal open. The network setting gives new sandboxes internet access. To change it on an existing local installation, stop the server first with `magic server stop`, then start it with the command above.
 
 ## Create a sandbox and sign in
 
-In another terminal:
+Create a [private computer](../cli-reference/computer.md#private-computers) and start Codex.
 
 ```sh
-magic computer new | xargs -o magic computer ssh
+id=$(magic computer new --private)
+magic computer ssh "$id" --agent codex
 ```
 
-The pipe passes the new sandbox ID to `ssh`. The `-o` flag keeps the shell connected to your terminal.
+Choose **Sign in with Device Code** in Codex. Open the displayed URL in your browser, sign in to ChatGPT and enter the code. Enable device code login in your ChatGPT security settings or ask your workspace administrator to enable it.
 
-Inside the sandbox:
+## Reconnect or open a shell
+
+Press **Ctrl+]** to disconnect while Codex keeps running. Repeat `magic computer ssh "$id" --agent codex` to reconnect. If you open another terminal, find the ID with `magic computer list` and set `id` again.
+
+Open a shell on the same computer to clone a project, set up tools or sign out.
 
 ```sh
-codex login --device-auth
+magic computer ssh "$id"
 ```
 
-Open the link Codex prints in your Mac's browser and enter the code. Enable device-code login in your ChatGPT security settings or workspace permissions before signing in.
-
-Start working:
-
-```sh
-codex
-```
-
-Use `/quit` to leave Codex and `exit` to return to your Mac. Find the sandbox ID with `magic computer list`, then reopen it to keep using its files and login. Replace `<ID>` with that ID:
-
-```sh
-magic computer ssh <ID>
-```
+To sign in before starting Codex, run `codex login --device-auth` in the computer’s shell. Use `codex --no-daemon` to start Codex from that shell.
 
 ## Add MCP tools
 
-Inside the sandbox, add an MCP server to Codex. For example, connect OpenAI's documentation server:
+In the computer’s shell, add an MCP server to Codex. For example, connect OpenAI's documentation server:
 
 ```sh
 codex mcp add openai-docs --url https://developers.openai.com/mcp
 codex mcp list
-codex
+codex --no-daemon
 ```
 
 Use your chosen MCP server's URL to connect other tools.
 
 ## Finish
 
-Run `codex logout` inside the sandbox to sign out. To delete the sandbox and its files, run this on your Mac:
+Run `codex logout` in the computer’s shell and type `exit` to return to your workstation. [Copy out any files](../cli-reference/computer.md#cp) you want to keep before deleting the computer.
 
 ```sh
-magic computer terminate <ID> --yes
+magic computer terminate "$id" --yes
 ```
 
-Sandboxes have a 24-hour default lifetime. See [server settings](../cli-reference/server.md) for lifetime and cleanup options.
+Computers expire after 24 hours by default. The operator can set a shorter [lifetime](../cli-reference/server.md#start-options).

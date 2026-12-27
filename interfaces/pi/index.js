@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
 import { stripVTControlCharacters } from "node:util";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -95,6 +96,46 @@ async function selectModel(ctx, catalog, states) {
     throw new Error(catalog.unavailable_models.map((m) => `${m.display_name}: ${m.reason}`).join("\n"));
   }
   return select(ctx, "Models", uniqueModels(catalog.models, catalog.defaults.model_id), (m) => `${m.display_name} (${providerLabel(m.provider)})`, false, states);
+}
+
+async function prepareResume(ctx, id) {
+  const status = async (signal) => {
+    const session = await magic(["pi", "status", id], signal);
+    if (session.revoked) throw new Error("This Pi session has been revoked.");
+    return session;
+  };
+  let session;
+  try {
+    session = await status();
+  } catch (error) {
+    // A first attach can still initialize a workspace without a durable session.
+    if (error.message.endsWith("404 Not Found: session not found")) return true;
+    throw error;
+  }
+  if (session.desired_state === "stopped" && session.state === "running") {
+    throw new Error("Pi is still stopping. Choose Resume again after it stops.");
+  }
+  if (!["exited", "stopped"].includes(session.state)) return true;
+
+  const restarting = session.state === "stopped" && session.desired_state === "running";
+  if (!restarting && (session.state === "stopped" || session.desired_state === "stopped")) {
+    if (!(await ctx.ui.confirm("Resume Pi", "Pi was stopped. Restart it with the saved conversation?"))) return false;
+  }
+  ctx.ui.notify("Restarting Pi with the saved conversation…", "info");
+  const signal = AbortSignal.timeout(20_000);
+  try {
+    // Restart records a request. Attaching before Pi acknowledges it replays the previous exit.
+    if (!restarting) await magic(["pi", "restart", id], signal);
+    while (true) {
+      await delay(500, undefined, { signal });
+      session = await status(signal);
+      if (session.desired_state === "stopped") throw new Error("Pi was stopped while resuming.");
+      if (session.state === "running") return true;
+    }
+  } catch (error) {
+    if (signal.aborted) throw new Error(`Timed out waiting for Pi to restart. Check magic pi status ${id}.`);
+    throw error;
+  }
 }
 
 async function terminal(ctx, args) {
@@ -337,7 +378,10 @@ export default function magicmtn(pi) {
                   [{ id: "resume", label: "Resume" }, { id: "terminate", label: "Terminate" }, { id: "stop", label: "Stop agent" }, { id: "restart", label: "Restart agent" }], (item) => item.label, false, states);
                 if (selected === BACK) continue computers;
                 if (!selected) return;
-                if (selected.id === "resume") break computers;
+                if (selected.id === "resume") {
+                  if (await prepareResume(ctx, workspace.id)) break computers;
+                  continue;
+                }
                 if (["stop", "restart"].includes(selected.id)) {
                   if (!(await ctx.ui.confirm("MagicMtn agent", `${selected.id === "stop" ? "Stop" : "Restart"} the agent on this computer? This may interrupt active work.`))) continue;
                   await magic(["pi", selected.id, workspace.id]);

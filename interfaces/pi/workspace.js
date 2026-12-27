@@ -1,7 +1,7 @@
 // Loaded inside the sandbox. Only public workspace metadata is passed here.
 import { relative, sep } from "node:path";
 import { CustomEditor } from "@earendil-works/pi-coding-agent";
-import { CURSOR_MARKER, Text, renderFakeCursor, stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { CURSOR_MARKER, renderFakeCursor, stripTerminalSequences, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 
 // BEGIN GENERATED BRAND ART
 const LOGOS = [
@@ -191,10 +191,8 @@ export default function workspaceStatus(pi) {
     // A component avoids Pi's ten-line limit for string-array widgets.
     ctx.ui.setWidget("magicmtn-welcome", (tui, theme) => {
       requestRender = () => tui.requestRender();
-      const tip = `   ${theme.fg("accent", "Tip:")} Connect your GitHub and MCPs at https://control.magicmtn.ai/`;
-      const tipText = new Text(tip, 0, 0);
       let measuring = false;
-      const widget = {
+      return {
         render(width) {
           if (measuring || !showWelcome) return [];
           // Measure Pi's native content with this widget omitted to avoid recursion.
@@ -203,26 +201,18 @@ export default function workspaceStatus(pi) {
           try { occupied = tui.children.reduce((height, child) => height + child.render(width).length, 0); }
           finally { measuring = false; }
           const height = Math.max(0, tui.terminal.rows - occupied);
-          const tips = tipText.render(width);
-          const heading = [...tips, ""];
-          const selected = LOGOS.find((logo) => logo.width <= width
-            && heading.length + logo.lines.length <= height);
-          if (!selected) {
-            return tips.slice(0, height);
-          }
-          const logo = selected.lines;
-          const logoPadding = " ".repeat(Math.max(0, Math.floor((width - selected.width) / 2)));
+          const selected = LOGOS.find((logo) => logo.width <= width && logo.lines.length <= height);
+          if (!selected) return [];
+          const logoPadding = " ".repeat(Math.floor((width - selected.width) / 2));
           // Braille cells provide fine dots; faint theme color softens the mark on any background.
-          const artwork = logo.map((line) => logoPadding
+          const artwork = selected.lines.map((line) => logoPadding
             + `\x1b[2m${theme.fg("dim", truncateToWidth(line, width - logoPadding.length, ""))}\x1b[22m`);
-          const content = artwork;
-          const space = Math.max(0, height - heading.length - content.length);
-          const above = Math.min(space, Math.floor((height - heading.length - logo.length) / 2));
-          return [...heading, ...Array(above).fill(""), ...content, ...Array(space - above).fill("")];
+          const space = height - artwork.length;
+          const above = Math.floor(space / 2);
+          return [...Array(above).fill(""), ...artwork, ...Array(space - above).fill("")];
         },
-        invalidate() { tipText.invalidate(); },
+        invalidate() {},
       };
-      return widget;
     });
     let unsubscribe;
     dismissWelcome = () => {

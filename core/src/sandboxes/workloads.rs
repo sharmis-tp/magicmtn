@@ -44,12 +44,13 @@ fn exec_rpc_timeout(nitro: bool, command_timeout_ms: u64) -> Duration {
 }
 
 pub(super) async fn execute(
+    member: Option<axum::Extension<WorkspaceMember>>,
     State(s): State<ServiceState>,
     Path(id): Path<String>,
     Json(body): Json<Execute>,
 ) -> Reply {
     body.validate()?;
-    let saved = resolve_store(&s.store, &id).await?;
+    let saved = resolve_visible(&s.store, &id, member.as_deref()).await?;
     let sandbox = super::execution_sandbox(&saved)?;
     let binding: Binding =
         serde_json::from_value(saved["metadata"]["_magicmtn_connection"].clone())

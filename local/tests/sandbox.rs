@@ -1310,3 +1310,120 @@ async fn only_recognized_nitro_startup_failures_can_rule_out_execution() -> anyh
     registry.shutdown().await;
     Ok(())
 }
+
+#[tokio::test]
+async fn private_computer_access_follows_its_creator_across_restarts() -> anyhow::Result<()> {
+    use magicmtn_engine::sandboxes::WorkspaceMember;
+    let dir = tempfile::tempdir()?;
+    let db_path = dir.path().join("private.sqlite3");
+    let registry = provider(dir.path())?;
+    let db = Database::open(&db_path).await?;
+    db.bootstrap(&registry).await?;
+    let owner = WorkspaceMember(Uuid::new_v4());
+    let other = WorkspaceMember(Uuid::new_v4());
+    let app = |db: Database, user| {
+        router(Store::Sqlite(db), registry.clone(), TOKEN.into(), 60).layer(axum::Extension(user))
+    };
+    let id = Uuid::new_v4();
+    let prefix = &id.to_string()[..8];
+    let private = "/v1/sandboxes/private";
+    let body = json!({"provider":"test-local", "template":"image:alpine:3.24.1",
+        "idempotency_key":id, "network":{"internet":"restricted"}});
+    let (status, saved) = request(&app(db.clone(), owner), "POST", private, body.clone()).await?;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(
+        saved["metadata"]["_magicmtn_workspace"]["owner"],
+        json!(owner.0)
+    );
+    assert_eq!(
+        saved["metadata"]["_magicmtn_egress"],
+        json!({"restricted":[]})
+    );
+    db.pool.close().await;
+    let db = Database::open(&db_path).await?;
+    let alice = app(db.clone(), owner);
+    let bob = app(db, other);
+    let base = format!("/v1/sandboxes/{prefix}");
+    assert_eq!(request(&alice, "POST", private, body.clone()).await?.0, 200);
+    assert_eq!(request(&bob, "POST", private, body.clone()).await?.0, 400);
+    assert_eq!(
+        request(&bob, "POST", "/v1/sandboxes", body.clone())
+            .await?
+            .0,
+        400
+    );
+    assert_eq!(
+        request(&bob, "GET", "/v1/sandboxes", Value::Null).await?.1,
+        json!([])
+    );
+    let exec = json!({"command":"echo","timeout_ms":1000,"max_output_bytes":1024});
+    let size = json!({"cols":80,"rows":24});
+    let poll =
+        json!({"cols":80,"rows":24,"seq":1,"cursor":0,"client_id":Uuid::new_v4(),"input":""});
+    for (method, suffix, payload) in [
+        ("GET", "", Value::Null),
+        ("POST", "/exec", exec.clone()),
+        ("POST", "/terminals/claude", size.clone()),
+        ("POST", "/terminals/codex/poll", poll),
+        ("POST", "/terminate", Value::Null),
+    ] {
+        assert_eq!(
+            request(&bob, method, &format!("{base}{suffix}"), payload)
+                .await?
+                .0,
+            404
+        );
+    }
+    assert_eq!(
+        request(&alice, "POST", &format!("{base}/exec"), exec.clone())
+            .await?
+            .0,
+        200
+    );
+    // Only Alice sees the private computer, so the short ID is unique for Bob.
+    let shared = Uuid::from_u128(id.as_u128() ^ 1);
+    let mut shared_body = body;
+    shared_body["idempotency_key"] = json!(shared);
+    assert_eq!(
+        request(&alice, "POST", "/v1/sandboxes", shared_body)
+            .await?
+            .0,
+        200
+    );
+    assert_eq!(request(&alice, "GET", &base, Value::Null).await?.0, 409);
+    assert_eq!(
+        request(&bob, "GET", &base, Value::Null).await?.1["id"],
+        json!(shared)
+    );
+    let shared_path = format!("/v1/sandboxes/{shared}");
+    assert_eq!(
+        request(
+            &alice,
+            "POST",
+            &format!("{shared_path}/terminals/codex"),
+            size
+        )
+        .await?
+        .0,
+        409
+    );
+    assert_eq!(
+        request(&bob, "POST", &format!("{shared_path}/exec"), exec)
+            .await?
+            .0,
+        200
+    );
+    assert_eq!(
+        request(
+            &alice,
+            "POST",
+            &format!("/v1/sandboxes/{id}/terminate"),
+            Value::Null
+        )
+        .await?
+        .0,
+        200
+    );
+    registry.shutdown().await;
+    Ok(())
+}

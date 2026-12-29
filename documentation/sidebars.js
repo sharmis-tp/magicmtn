@@ -145,6 +145,7 @@ module.exports = {
       },
       "items": [
         "cli-reference/login",
+        "cli-reference/admin",
         "cli-reference/pi",
         "cli-reference/computer",
         "cli-reference/server",

@@ -2,6 +2,34 @@
 
 User-visible changes grouped by CLI release, newest first. Dates are publication dates in UTC.
 
+## [2.2.0](https://github.com/useMagicMtn/magicmtn/releases/tag/v2.2.0) - 2026-12-27
+
+- Run `magic whoami` to see your role in an Enterprise workspace.
+- Use `magic admin users list` and `magic admin policies list` to review workspace accounts and access policies. Add `--format json` for scripts.
+- Invite a teammate with `magic admin users invite EMAIL --role member` in a workspace that uses local accounts. Invitations default to the viewer role.
+- Create a private computer on a local or self-hosted server with `magic computer new --private`. Only your workspace account can access it through MagicMtn.
+- Open Codex or Claude Code on a private computer with `magic computer ssh ID --agent codex` or `magic computer ssh ID --agent claude`.
+- Resume a Pi session after its process exits. MagicMtn restarts the process before reconnecting.
+
+## [2.1.0](https://github.com/useMagicMtn/magicmtn/releases/tag/v2.1.0) - 2026-12-26
+
+- Choose Cloud or Enterprise in `magic login`. For Enterprise, enter your work email or domain to find your workspace through DNS, then confirm the HTTPS address before signing in.
+- Run `magic computer list --format json` to get full computer IDs and timestamps in scripts. In a terminal, `magic computer list` shows short IDs and computer ages.
+- Use the computer’s `id` in scripts that read `magic computer show --format json`. Computer output now omits internal provider details, including `provider_id`.
+- Find usage examples in the help for `magic computer` and `magic pi` commands.
+- Press Option+Enter to insert a newline in a Pi prompt on a computer running the updated Canonical image.
+
+## [2.0.0](https://github.com/useMagicMtn/magicmtn/releases/tag/v2.0.0) - 2026-12-21
+
+- Download files with `magic computer cp <ID>:<PATH> [DESTINATION]`; omit the destination to save the remote filename in your current directory.
+- Preserve Unix file permissions and verify file size and checksums before replacing downloaded files.
+- Upload files into `/computer` when a sandbox starts in its home or root directory and `/computer` exists.
+- Select a provider-managed workload secret binding with `magic computer new --secret-binding NAME`.
+
+### Breaking
+
+- Rename `magic computer scp` to `magic computer cp`; replace `scp` with `cp` in commands and scripts, keeping the existing upload arguments.
+
 ## [1.6.1](https://github.com/useMagicMtn/magicmtn/releases/tag/v1.6.1) - 2026-12-21
 
 - Keep Pi attached across gateway restarts when the sandbox supports recovery, restoring buffered output and sending only input the terminal has yet to receive.

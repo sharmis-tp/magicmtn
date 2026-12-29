@@ -9,7 +9,7 @@ use axum::{
     routing::{get, post, put},
     Json, Router,
 };
-use magicmtn_engine::{provider_connections::Binding, provider_credentials, sandboxes};
+use magicmtn_engine::{provider_connections::Binding, provider_credentials};
 use magicmtn_provider_framework::host::{PreparedCredential, ProcessEnvironment, Registry};
 use serde::Deserialize;
 use serde_json::json;
@@ -208,7 +208,7 @@ pub(crate) async fn serve(
 ) -> Result<()> {
     ensure!(
         !options.directory.join("magicmtn.sqlite3").exists(),
-        "select a fresh directory for PostgreSQL sandbox storage"
+        "select a fresh directory to store computer records in PostgreSQL"
     );
     let url = fs::read_to_string(&settings.database_url_file)?;
     let pool = PgPool::connect(url.trim()).await?;
@@ -229,7 +229,7 @@ pub(crate) async fn serve(
         store: Store::Postgres(pool.clone()),
         registry: registry.clone(),
     };
-    let api = sandboxes::router(
+    let api = crate::computers::router(
         state,
         Arc::new(WorkspacePolicy(
             LocalPolicy {

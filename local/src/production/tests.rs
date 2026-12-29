@@ -512,3 +512,56 @@ async fn reject_invalid_authentication_settings_before_opening_the_database() {
         assert!(error.to_string().contains("exact public HTTPS origin"));
     }
 }
+
+#[sqlx::test(migrations = "./auth_migrations")]
+async fn workspace_identity_limits_private_inventory_and_terminals(pool: PgPool) {
+    let root = tempfile::tempdir().unwrap();
+    let db = crate::Database::open(&root.path().join("private.sqlite3"))
+        .await
+        .unwrap();
+    let registry = crate::Registry::from_releases(vec![]).unwrap();
+    let host = Host {
+        origin: ORIGIN.into(),
+        pool: pool.clone(),
+        provider: None,
+        hashing: Arc::new(tokio::sync::Semaphore::new(2)),
+    };
+    let client = Client {
+        app: host.router(Router::new(), api(db.clone(), registry, 60)),
+        cookie: String::new(),
+    };
+    let owner = Uuid::new_v4();
+    let id = Uuid::new_v4();
+    let record = json!({"id":id,"status":"running","provider_id":"guest","metadata":{"_magicmtn_workspace":{"kind":"private","owner":owner}}});
+    sqlx::query("INSERT INTO sandboxes(id,record) VALUES(?,?)")
+        .bind(id.to_string())
+        .bind(record)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    for (principal, role) in [
+        (owner, "member"),
+        (Uuid::new_v4(), "admin"),
+        (Uuid::new_v4(), "viewer"),
+    ] {
+        let token = secret();
+        sqlx::query("WITH account AS (INSERT INTO principals(id,subject,email,role) VALUES ($1,$2,$3,$4) RETURNING id) INSERT INTO sessions(digest,principal,expires_at,browser) SELECT $5,id,now()+interval '1 day',false FROM account")
+            .bind(principal).bind(format!("user:{principal}")).bind(format!("{principal}@example.test")).bind(role).bind(digest(&token)).execute(&pool).await.unwrap();
+        let (status, records, _) = client.send("/v1/sandboxes", None, Some(&token)).await;
+        assert_eq!(status, 200);
+        if principal == owner {
+            assert_eq!(records[0]["private"], true);
+            assert_eq!(records[0]["metadata"], json!({}));
+        } else {
+            assert_eq!(records, json!([]));
+            let (status, _, _) = client
+                .send(
+                    &format!("/v1/sandboxes/{id}/terminals/codex"),
+                    Some(json!({"cols":80,"rows":24})),
+                    Some(&token),
+                )
+                .await;
+            assert_eq!(status, if role == "viewer" { 403 } else { 404 });
+        }
+    }
+}

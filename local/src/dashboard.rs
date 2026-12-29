@@ -45,6 +45,8 @@ fn sampler_arguments() -> Vec<String> {
 use magicmtn_auth::SESSION_SECONDS as AGE;
 const COOKIE: &str = "magicmtn_dashboard";
 
+type Member = Option<axum::Extension<sandboxes::WorkspaceMember>>;
+
 #[derive(Clone)]
 pub(crate) struct Dashboard {
     database: Database,
@@ -254,11 +256,15 @@ async fn images(State(database): State<Database>) -> Result<Html<String>, Status
     html(catalog)
 }
 
-async fn computers(State(database): State<Database>) -> Result<Html<String>, StatusCode> {
+async fn computers(
+    State(database): State<Database>,
+    member: Member,
+) -> Result<Html<String>, StatusCode> {
     let records = database.records(None).await.map_err(internal)?;
     let mut details = computer_details(&database, None).await?;
     let mut computers = records
         .into_iter()
+        .filter(|record| sandboxes::visible_to(record, member.as_deref()))
         .map(|record| computer_from(record, &mut details))
         .collect::<Result<Vec<_>, _>>()?;
     // Running computers first; the sort is stable so each group stays newest first.
@@ -266,15 +272,26 @@ async fn computers(State(database): State<Database>) -> Result<Html<String>, Sta
     html(Computers { computers })
 }
 
-async fn computer(
-    State(database): State<Database>,
-    Path(id): Path<Uuid>,
-) -> Result<Html<String>, StatusCode> {
-    let record = database
+/// Loads a computer, reporting another member's private computer as not found.
+async fn visible_record(
+    database: &Database,
+    id: Uuid,
+    member: Option<&sandboxes::WorkspaceMember>,
+) -> Result<Value, StatusCode> {
+    database
         .get(id)
         .await
         .map_err(internal)?
-        .ok_or(StatusCode::NOT_FOUND)?;
+        .filter(|record| sandboxes::visible_to(record, member))
+        .ok_or(StatusCode::NOT_FOUND)
+}
+
+async fn computer(
+    State(database): State<Database>,
+    Path(id): Path<Uuid>,
+    member: Member,
+) -> Result<Html<String>, StatusCode> {
+    let record = visible_record(&database, id, member.as_deref()).await?;
     let mut details = computer_details(&database, Some(id)).await?;
     let computer = computer_from(record, &mut details)?;
     html(ComputerPage { computer })
@@ -340,12 +357,9 @@ async fn computer_details(
 pub(super) async fn computer_processes(
     State((database, registry)): State<(Database, Registry)>,
     Path(id): Path<Uuid>,
+    member: Member,
 ) -> Result<Json<Value>, StatusCode> {
-    let record = database
-        .get(id)
-        .await
-        .map_err(internal)?
-        .ok_or(StatusCode::NOT_FOUND)?;
+    let record = visible_record(&database, id, member.as_deref()).await?;
     if record["status"] != "running" {
         return Err(StatusCode::CONFLICT);
     }
@@ -518,6 +532,59 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn private_computers_are_visible_only_to_their_owner() {
+        use sandboxes::WorkspaceMember;
+        use tower::ServiceExt;
+        let dir = tempfile::tempdir().unwrap();
+        let db = Database::open(&dir.path().join("private.sqlite3"))
+            .await
+            .unwrap();
+        let owner = WorkspaceMember(Uuid::new_v4());
+        let other = WorkspaceMember(Uuid::new_v4());
+        let id = Uuid::new_v4();
+        let record = json!({
+            "id": id, "status": "running", "provider_id": "guest", "template": "base",
+            "metadata": {"_magicmtn_workspace": {"kind": "private", "owner": owner.0}},
+        });
+        insert_sandbox(&db, record).await.unwrap();
+        let app = pages(db, Registry::from_releases(vec![]).unwrap());
+        let get = |path: String, member: Option<WorkspaceMember>| {
+            let mut request = Request::builder()
+                .uri(path)
+                .body(axum::body::Body::empty())
+                .unwrap();
+            if let Some(member) = member {
+                request.extensions_mut().insert(member);
+            }
+            let app = app.clone();
+            async move {
+                let response = app.oneshot(request).await.unwrap();
+                let status = response.status();
+                let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+                    .await
+                    .unwrap();
+                (status, String::from_utf8(body.to_vec()).unwrap())
+            }
+        };
+        let list = "/compute/computers".to_owned();
+        let page = format!("{list}/{id}");
+        let processes = format!("{page}/processes");
+        // The record has no provider connection, so a visible computer reports a conflict.
+        for (member, status, sample) in [
+            (Some(owner), StatusCode::OK, StatusCode::CONFLICT),
+            (None, StatusCode::OK, StatusCode::CONFLICT),
+            (Some(other), StatusCode::NOT_FOUND, StatusCode::NOT_FOUND),
+        ] {
+            let visible = status == StatusCode::OK;
+            let (code, body) = get(list.clone(), member).await;
+            assert_eq!(code, StatusCode::OK);
+            assert_eq!(body.contains(&id.to_string()), visible);
+            assert_eq!(get(page.clone(), member).await.0, status);
+            assert_eq!(get(processes.clone(), member).await.0, sample);
+        }
+    }
+
+    #[tokio::test]
     async fn dashboard_redirects_only_root_and_checks_the_request_origin() {
         use tower::ServiceExt;
         let dir = tempfile::tempdir().unwrap();
@@ -624,14 +691,16 @@ mod tests {
         let one = computer_details(&database, Some(running)).await.unwrap();
         assert_eq!(one.keys().collect::<Vec<_>>(), [&running.to_string()]);
 
-        let Html(list) = computers(State(database.clone())).await.unwrap();
+        let Html(list) = computers(State(database.clone()), None).await.unwrap();
         assert!(list.find(&running.to_string()) < list.find(&ended.to_string()));
-        let Html(page) = computer(State(database.clone()), Path(running))
+        let Html(page) = computer(State(database.clone()), Path(running), None)
             .await
             .unwrap();
         assert!(page.contains(&running.to_string()));
         assert_eq!(
-            computer(State(database), Path(Uuid::new_v4())).await.err(),
+            computer(State(database), Path(Uuid::new_v4()), None)
+                .await
+                .err(),
             Some(StatusCode::NOT_FOUND)
         );
         Ok(())
@@ -649,7 +718,8 @@ mod tests {
             json!({"id": unbound, "status": "running", "metadata": {}}),
         )
         .await?;
-        let sample = |id| computer_processes(State((database.clone(), registry.clone())), Path(id));
+        let sample =
+            |id| computer_processes(State((database.clone(), registry.clone())), Path(id), None);
         assert_eq!(
             sample(Uuid::new_v4()).await.err(),
             Some(StatusCode::NOT_FOUND)

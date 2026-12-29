@@ -2,7 +2,18 @@
 title: login
 ---
 
-Use `magic login` to open the dashboard of a running server on this computer or to sign the CLI in to a remote server.
+Run `magic login` in a terminal to choose MagicMtn Cloud or Enterprise. If a local server is running, the command opens its [dashboard](#local-dashboard). Stop it with `magic server stop` before signing in remotely.
+
+## MagicMtn Enterprise
+
+1. Run `magic login` and choose **MagicMtn Enterprise**.
+2. Enter your work email or domain. The CLI looks up the domain through your computer’s DNS resolver. Only the domain goes into the lookup.
+3. Check the workspace address before confirming. Sign in and approve CLI access in your browser.
+4. Run [`magic whoami`](whoami.md) to check your account.
+
+After approval, the CLI remembers the workspace. Subsequent commands use it automatically. To sign in again, choose the current workspace in the login menu.
+
+If discovery fails, connect to your company network or VPN and retry. You can also enter the HTTPS workspace URL from your administrator at the Enterprise prompt.
 
 ## Local dashboard
 
@@ -28,7 +39,7 @@ Sign in and approve the CLI request in your browser. The CLI saves the session f
 
 ## MagicMtn Cloud
 
-Stop any local server with `magic server stop` before signing in remotely. With the default Cloud server selected, run `magic login`. To switch from a shared workspace to Cloud, specify the Cloud API explicitly.
+Run `magic login` and choose **MagicMtn Cloud**. To skip the menu, specify the Cloud API explicitly.
 
 ```sh
 magic --server-url https://api.magicmtn.ai login

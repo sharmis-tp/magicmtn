@@ -12,7 +12,7 @@ Workspace administrators manage people and [service accounts](service-accounts.m
 | `member` | Also create computers, run commands and terminate computers.   |
 | `admin`  | Also edit templates, manage accounts and issue service tokens. |
 
-Computers belong to the workspace. A member can run commands on another member’s computer, read its files and use the services configured there. Use separate installations when teams need isolation.
+Computers are shared by default. Members can read files and run commands on any shared computer. Create a [private computer](../../cli-reference/computer.md#private-computers) for personal accounts. Only its creator can access it through the workspace. Use separate installations when teams need isolation.
 
 The host operator controls provider configuration and image preparation. Keep the host’s private CLI credentials with the operator.
 

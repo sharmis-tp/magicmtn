@@ -25,8 +25,8 @@ function fixture(t, { mode = "tui", sandbox = true, rows = 40, initialText = "",
   const widgetContainer = new Container();
   tui.requestImmediateRender = () => {};
   const theme = { fg(color, text) {
-    assert.ok(["accent", "dim"].includes(color));
-    return `\x1b[${color === "accent" ? 36 : 90}m${text}\x1b[39m`;
+    assert.equal(color, "dim");
+    return `\x1b[90m${text}\x1b[39m`;
   } };
   const editorTheme = { borderColor(text) { return text; }, selectList: {} };
   const keys = new KeybindingsManager({ ...TUI_KEYBINDINGS,
@@ -93,74 +93,59 @@ test("sandbox welcome renders only the faint dotted logo above the editor", (t) 
   for (const line of artwork) {
     assert.match(line, /\x1b\[2m\x1b\[90m.*[\u2801-\u28ff].*\x1b\[39m\x1b\[22m$/u);
   }
-  const lines = renderedLines.map(stripTerminalSequences).map((line) => line.trimEnd());
-  for (const width of [40, 80, 120]) {
+  for (const width of [20, 40, 80, 120]) {
     const rendered = widget.render(width).map(stripTerminalSequences);
-    const base = rendered.find(hasDots);
-    const copy = rendered.slice(rendered.findLastIndex(hasDots) + 1)
-      .filter((line) => line.trim());
-    assert.deepEqual(copy, []);
-    assert.doesNotMatch(rendered.join("\n"), /Hillclimb to the top/);
-    for (const entry of [base, ...copy]) {
-      const line = entry.trimEnd();
+    assert.ok(rendered.some(hasDots));
+    assert.doesNotMatch(rendered.join("\n"), /Tip:|control\.magicmtn\.ai|Hillclimb to the top|REMOTE SANDBOX|widget truncated/);
+    for (const line of rendered) {
+      assert.ok(visibleWidth(line) <= width);
+      if (!line) continue;
+      assert.match(line, /^[ \u2800-\u28ff]+$/u);
       const left = line.length - line.trimStart().length;
       const right = width - visibleWidth(line);
       assert.ok(Math.abs(left - right) <= 1, `center ${line.trim()} at width ${width}`);
     }
-  }
-  assert.ok(renderedLines[0].includes("\x1b[36mTip:\x1b[39m"));
-  assert.equal(lines[0].trimStart(), "Tip: Connect your GitHub and MCPs at https://control.magicmtn.ai/");
-  assert.doesNotMatch(lines.join("\n"), /REMOTE SANDBOX|widget truncated/);
-  for (const width of [20, 40, 80]) {
-    assert.ok(widget.render(width).every((line) => visibleWidth(line) <= width));
   }
 });
 
 test("short terminals use a compact mountain and retain the editor", (t) => {
   const f = fixture(t, { rows: 24 });
   const lines = f.widgets.get("magicmtn-welcome").render(80);
-  assert.match(stripTerminalSequences(lines[0]), /^   Tip:/);
   assert.ok(lines.length <= 16);
   const artwork = lines.filter(hasDots);
   assert.ok(artwork.length >= 3 && artwork.length <= 8, "short terminals use a compact curved mountain");
   assert.equal(f.tui.render(80).length, 24);
-  assert.match(lines.join("\n"), /https:\/\/control\.magicmtn\.ai\//);
 });
 
 for (const nested of [false, true]) {
-  test(`small ${nested ? "fullscreen" : "regular"} terminals keep the tip instead of the mountain`, (t) => {
-    const f = fixture(t, { rows: 23, nested });
+  test(`small ${nested ? "fullscreen" : "regular"} terminals show the mountain only when it fits`, (t) => {
+    const f = fixture(t, { rows: 19, nested });
     const widget = f.widgets.get("magicmtn-welcome");
-    for (const rows of [20, 19, 17]) {
+    assert.equal(widget.render(80).filter(hasDots).length, 4);
+    for (const rows of [18, 17]) {
       f.tui.terminal.rows = rows;
-      const lines = widget.render(80);
-      assert.equal(lines.filter(hasDots).length, 0);
-      assert.match(stripTerminalSequences(lines.join("\n")), /Tip:.*GitHub[\s\S]*https:\/\/control\.magicmtn\.ai\//);
+      assert.deepEqual(widget.render(80), []);
       assert.ok(f.tui.render(80).length <= rows);
     }
     f.tui.terminal.rows = 40;
-    assert.ok(widget.render(80).some(hasDots), "artwork returns when there is room for it and the tip");
+    assert.ok(widget.render(80).some(hasDots), "artwork returns when there is room for it");
   });
 }
 
-test("terminals narrower than the mountain retain the wrapped tip", (t) => {
+test("terminals narrower than the mountain omit the welcome widget content", (t) => {
   const f = fixture(t, { rows: 70 });
-  const lines = f.widgets.get("magicmtn-welcome").render(7);
-  assert.equal(lines.filter(hasDots).length, 0);
-  assert.match(stripTerminalSequences(lines.join("")), /Tip:/);
-  assert.ok(lines.every((line) => visibleWidth(line) <= 7));
+  assert.deepEqual(f.widgets.get("magicmtn-welcome").render(7), []);
   assert.ok(f.tui.render(7).length <= 70);
 });
 
 for (const nested of [false, true]) {
-  test(`welcome fills the available ${nested ? "fullscreen" : "regular"} layout without a gap above the tip`, (t) => {
+  test(`welcome centers the mountain between the ${nested ? "fullscreen" : "regular"} header and editor`, (t) => {
     const f = fixture(t, { rows: 48, headerRows: 10, nested });
     for (const width of [80, 120, 200]) {
       const lines = f.tui.render(width).map(stripTerminalSequences);
       assert.equal(lines.length, 48);
       assert.equal(lines[8], "[Extensions]");
-      assert.match(lines[11], /^   Tip:/);
-      const bodyStart = lines.findIndex((line, index) => index > 11 && !line.trim()) + 1;
+      const bodyStart = 11; // Ten header rows and Pi's widget spacer.
       const first = lines.findIndex(hasDots);
       const last = lines.findLastIndex(hasDots);
       const bodyEnd = lines.length - f.editor().render(width).length - 3;
@@ -190,7 +175,7 @@ test("welcome re-centers when the terminal is resized", (t) => {
   for (const rows of [60, 24, 40]) {
     f.tui.terminal.rows = rows;
     assert.equal(f.tui.render(80).length, rows);
-    assert.match(f.widgets.get("magicmtn-welcome").render(80).join("\n"), /Tip:/);
+    assert.ok(f.widgets.get("magicmtn-welcome").render(80).some(hasDots));
   }
 });
 
@@ -279,7 +264,7 @@ test("terminal reports and focus changes leave the welcome visible", (t) => {
   for (const data of ["", "\x1b[I", "\x1b[O", "\x1b[6;20;10t", "\x1b[8;40;80t", "\x1b[1;1R"]) {
     f.send(data);
     assert.ok(f.widgets.has("magicmtn-welcome"));
-    assert.match(f.widgets.get("magicmtn-welcome").render(80).join("\n"), /Tip:/);
+    assert.ok(f.widgets.get("magicmtn-welcome").render(80).some(hasDots));
   }
   f.send("x");
   assert.doesNotMatch(f.widgets.get("magicmtn-welcome").render(80).join("\n"), /[\u2801-\u28ff]/u);

@@ -23,6 +23,7 @@ mod dashboard;
 pub mod images;
 pub use magicmtn_engine::computer_selection::{Quantity, Wildcard};
 pub use magicmtn_engine::sandboxes::network::Network;
+mod computers;
 mod pi;
 mod production;
 mod provider_credentials;
@@ -212,7 +213,7 @@ pub fn router(
 ) -> Router {
     let store = store.into();
     let shell = shell::router(store.clone(), registry.clone());
-    magicmtn_engine::sandboxes::router(
+    computers::router(
         ServiceState { store, registry },
         Arc::new(LocalPolicy { ttl_seconds }),
     )
@@ -252,7 +253,7 @@ pub async fn serve(
     );
     ensure!(
         (1..=86400).contains(&options.ttl_seconds),
-        "sandbox lifetime must be between 1 and 86400 seconds"
+        "computer lifetime must be between 1 and 86400 seconds"
     );
     ensure!(
         std::env::var("MAGICMTN_DEPLOYMENT_MODE").as_deref() != Ok("container"),
@@ -292,7 +293,7 @@ pub async fn serve(
     };
     ensure!(
         !options.directory.join("postgres-sandboxes").exists(),
-        "this installation requires PostgreSQL sandbox storage"
+        "this installation requires PostgreSQL to store computer records"
     );
     let path = options.directory.join("magicmtn.sqlite3");
     // A pre-SQLite installation must be selected explicitly by the operator;

@@ -3,7 +3,7 @@ import { Input, matchesKey, truncateToWidth } from "@earendil-works/pi-tui";
 export const BACK = Symbol("back");
 
 export class DefaultPicker {
-  constructor(tui, theme, keys, done, { items, kind, defaultId, title = "Choose default model", state = {} }) {
+  constructor(tui, theme, keys, done, { items, kind, defaultId, title = "Choose default model", emptyMessage, state = {} }) {
     this.tui = tui;
     this.theme = theme;
     this.keys = keys;
@@ -12,6 +12,7 @@ export class DefaultPicker {
     this.kind = kind;
     this.defaultId = defaultId;
     this.title = title;
+    this.emptyMessage = emptyMessage;
     this.state = state;
     this.input = new Input();
     this.input.setValue(state.query || "");
@@ -35,6 +36,10 @@ export class DefaultPicker {
   handleInput(data) {
     if (matchesKey(data, "left")) return this.finish(BACK);
     if (this.keys.matches(data, "tui.select.cancel")) return this.finish(undefined);
+    if (!this.items.length) {
+      if (this.keys.matches(data, "tui.select.confirm")) this.finish(BACK);
+      return;
+    }
     if (this.keys.matches(data, "tui.select.confirm") || (this.kind === "Model" && matchesKey(data, "ctrl+s"))) {
       if (this.filtered[this.index]) this.finish(this.filtered[this.index]);
       return;
@@ -61,6 +66,12 @@ export class DefaultPicker {
     const start = Math.max(0, Math.min(this.index - 4, this.filtered.length - 10));
     const selected = this.filtered[this.index];
     const lines = [theme.fg("border", "─".repeat(width)), theme.fg("accent", this.title)];
+    if (!this.items.length) {
+      lines.push("", theme.fg("muted", `  ${this.emptyMessage}`), "",
+        theme.fg("accent", "→ Back to main menu"), "",
+        theme.fg("dim", "  Enter or ← to go back · Escape/Ctrl+C to cancel"), theme.fg("border", "─".repeat(width)));
+      return lines.map((line) => truncateToWidth(line, width));
+    }
     if (this.kind) lines.push(theme.fg("muted", this.kind));
     lines.push("", ...this.input.render(width), "");
     for (const item of this.filtered.slice(start, start + 10)) {
@@ -79,6 +90,6 @@ export class DefaultPicker {
 }
 
 export async function pickDefault(ctx, options) {
-  if (!options.items.length) throw new Error(`No available ${(options.kind || options.title).toLowerCase()} options in your MagicMtn account.`);
+  if (!options.items.length && !options.emptyMessage) throw new Error(`No available ${(options.kind || options.title).toLowerCase()} options in your MagicMtn account.`);
   return ctx.ui.custom((tui, theme, keys, done) => new DefaultPicker(tui, theme, keys, done, options));
 }

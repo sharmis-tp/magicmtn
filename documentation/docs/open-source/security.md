@@ -9,7 +9,9 @@ When you run MagicMtn on your own infrastructure, you control the host, provider
 
 Keep the operator API and its credentials private to the host. Only the [HTTPS proxy](self-hosting/index.md#configure-https) should expose the shared dashboard and workspace API. Protect the local data directory and PostgreSQL backups together.
 
-Grant [viewer access](self-hosting/users-and-permissions.md) for inspection. Members can run commands on every workspace computer, use its configured services and incur provider charges. Separate teams into different installations when they need isolation.
+Grant [viewer access](self-hosting/users-and-permissions.md) for inspection. Members can run commands on every shared computer, use its configured services and incur provider charges. Separate teams into different installations when they need isolation.
+
+Create a [private computer](../cli-reference/computer.md#private-computers) before signing in with a personal subscription. Other workspace accounts cannot access it. Trust the host operator, compute provider and software you run inside it with the credentials you enter. Sign out of the agent and terminate the computer when you finish.
 
 Use a [service account](self-hosting/service-accounts.md) for each automated client. Revoke its token when you retire the client.
 
